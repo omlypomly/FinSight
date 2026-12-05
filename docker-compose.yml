@@ -1,0 +1,20 @@
+# Local PostgreSQL for development. Start with:  docker compose up -d db
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: finsight
+      POSTGRES_PASSWORD: finsight # local development only
+      POSTGRES_DB: finsight
+    ports:
+      - "5432:5432"
+    volumes:
+      - finsight-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finsight"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  finsight-pgdata:
