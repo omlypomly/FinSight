@@ -1,212 +1,78 @@
 # FinSight
 
-FinSight is a full-stack fintech analytics platform. It generates a realistic synthetic card-transaction dataset, stores it in PostgreSQL, serves it through a FastAPI backend, and shows it in a React dashboard. An Isolation Forest trained on per-customer behavioural features scores every purchase for anomalies, and is evaluated honestly against hidden ground-truth labels.
+**Machine-learning fraud detection that explains every alert.** FinSight scores card transactions for anomalies, shows analysts *why* each one was flagged, and is evaluated honestly: on synthetic data and on 590,540 real transactions with fraud labels.
 
-![Alert queue: every flagged purchase with the model's top reasons](docs/images/alerts.png)
+[![CI](https://github.com/omlypomly/finsight/actions/workflows/ci.yml/badge.svg)](https://github.com/omlypomly/finsight/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16-4169E1?logo=postgresql&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
+![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white)
 
-> **Status: Milestone 4.** The data pipeline, dashboard, transaction explorer, a trained and evaluated anomaly model, and per-transaction explanations work end to end. On held-out data the model reaches a PR-AUC of **0.90**, against **0.31** for a rule-based baseline, and for 94% of flagged test anomalies its top reason matches the injected pattern. Those numbers are for synthetic, hand-designed fraud patterns; see [Limitations](#limitations).
+<!-- TODO: replace both placeholders once they exist. Do not link anything until it is live. -->
+**Live demo:** _not deployed yet_ · **2-minute video walkthrough:** _coming soon_
 
-## Features
+![FinSight overview: portfolio KPIs and a quant-style daily spend chart with the model's alerts per day](docs/images/hero-overview.png)
 
-| Feature | Status |
-| --- | --- |
-| Synthetic transaction generator (personas, recurring bills, travel, labelled anomalies) | ✅ Done |
-| PostgreSQL schema and loader, CSV export | ✅ Done |
-| FastAPI: health, dataset summary, filtered/paginated transactions | ✅ Done |
-| React overview dashboard (live data from the API) | ✅ Done |
-| Transaction explorer: search, filters, sorting, pagination, detail drawer, CSV export | ✅ Done |
-| Behavioural feature pipeline (15 causal, per-customer features) | ✅ Done |
-| Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
-| Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
-| Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
-| Live trading-desk interface: black/white with red (risk) and blue (system) signals, status strip with model state and world clocks, F1 to F4 page keys, ticker number rolls | ✅ Done |
-| Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
-| Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, breakouts, weekly candles and alerts per day | ✅ Done |
-| Model lab: an interactive map of every AI component (data, features, Isolation Forest, baselines, supervised IEEE-CIS model, Shapley explainer, threshold, evaluation) with leaderboard, confusion matrix, feature impact, recall by fraud pattern, ablations and tuning | ✅ Done |
-| Further interactive analytics and intelligence / reporting centre | ⏳ Milestone 5 |
+## Results
 
-![Overview dashboard with the spend chart and transaction tape](docs/images/overview.png)
+| Data | Model | PR-AUC | Random ranking | What it means |
+| --- | --- | ---: | ---: | --- |
+| Synthetic (held-out May–Jun) | Isolation Forest, behavioural features | **0.899** | 0.009 | 92.5% of alerts are real anomalies; a rule-based baseline scores 0.311 |
+| [IEEE-CIS](https://www.kaggle.com/c/ieee-fraud-detection), real fraud (held-out last ~2 months) | Same Isolation Forest | 0.060 | 0.034 | The synthetic result **does not** carry over (see [the research story](#the-research-story-090--006--051)) |
+| IEEE-CIS, real fraud | Supervised gradient boosting | **0.509** | 0.034 | **15× random**; 60.8% precision and 43.7% recall at ~70 alerts a day |
 
-![Quant-style daily spend chart](docs/images/quant.png)
+PR-AUC is used instead of accuracy because fraud is rare: a model that flags nothing is 99% "accurate" on the synthetic data. All splits are chronological (train on the past, test on the future), and the test period is scored once. For 94% of flagged synthetic test anomalies, the explanation's top reason matches the injected pattern.
 
-**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average, a ±2σ Bollinger band and dots on breakout days (closing above the band), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
+## Key features
 
-**Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for small labels, keys, times and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
+<table>
+<tr>
+<td width="50%" valign="top">
+<b>Alert queue with reasons</b><br>
+Every flagged purchase, highest score first, tagged with the three features that pushed its score up most.<br><br>
+<img src="docs/images/alerts.png" alt="Alert queue: flagged purchases with the model's top three reasons">
+</td>
+<td width="50%" valign="top">
+<b>"Why this score" (Shapley values)</b><br>
+Each score is split into one contribution per feature, starting from a typical purchase. The parts add up exactly to the score.<br><br>
+<img src="docs/images/anomaly.png" alt="Anomaly assessment panel: contributions from a typical purchase to this one">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>Model lab</b><br>
+An interactive map of every AI component, with a PR-AUC leaderboard, confusion matrix, recall by fraud pattern and ablations (<a href="docs/images/lab.png">full page</a>).<br><br>
+<img src="docs/images/lab-pipeline.png" alt="Model lab: pipeline map from data to features, models, explainer and evaluation">
+</td>
+<td width="50%" valign="top">
+<b>Transaction explorer</b><br>
+Search, filters, sorting and CSV export over 119k transactions, with a risk column and filters kept in the URL (<a href="#transaction-explorer">details</a>).<br><br>
+<img src="docs/images/explorer.png" alt="Transaction explorer with filters, risk scores and a detail drawer">
+</td>
+</tr>
+</table>
 
-![Model lab: the AI pipeline, with per-model numbers](docs/images/lab.png)
+**Under the hood**
 
-**Model lab (F4).** One page for every AI piece in the project. The pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it: a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line), the confusion matrix at the alert threshold, which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
+- **No leaks from the future.** All 15 behavioural features are causal: a purchase only sees that customer's earlier purchases. A test adds a later transaction and checks that no earlier feature changes, and it caught a real leak during development.
+- **Labels kept away from the model.** Ground-truth labels live in their own table that the API never exposes, and a test checks that the unsupervised model gives identical scores with the labels removed.
+- **Baselines and failures reported.** Every model is compared with random ranking and a rule baseline, and the weak spots (amount spikes, travel false alarms, features that add nothing on real data) are documented, not hidden.
+- **Tested.** 104 backend and 32 frontend tests; CI loads a dataset into a real PostgreSQL service and trains the model on it.
 
-It is read-only and shows aggregates only. `/api/lab` is a single GET that sums stored Shapley values over the active run's alerts; it returns no transaction, customer or label. The IEEE-CIS numbers come from `backend/app/ml/data/ieee_cis_summary.json`, a few dozen aggregate figures copied from the two generated reports (the Kaggle data itself is never committed), and a test checks every one of them against those reports so they can't drift.
+## The research story: 0.90 → 0.06 → 0.51
 
-**Why a replay and not "live" data?** The data is synthetic and stored, so nothing is happening in real time. The tape plays 500 stored purchases in time order, starting two hours before the latest alert so a flagged burst shows up in the flow, and it says "replay" on screen. All motion respects the operating system's reduced-motion setting, which also starts the tape paused.
+1. **It looked great on synthetic data.** The Isolation Forest, using features that compare each purchase with that customer's own history, reached 0.90 PR-AUC on five injected fraud patterns, about 3× a rule baseline.
+2. **It collapsed on real fraud.** The same pipeline on the IEEE-CIS dataset (590,540 real e-commerce transactions with chargeback labels) scored 0.06, only 1.8× better than random.
+3. **Diagnosing why.** Most pseudo-customers had one or two transactions, so the behavioural features had no history to compare with; a forest without them actually did better (0.075). A supervised model given the same features and the labels still only reached 0.12, which showed the limit was the **features, not the algorithm**. The synthetic result was also optimistic by design: the same person wrote the fraud patterns and the features that detect them.
+4. **Fixing what could be fixed.** Rebuilding account ids the way top Kaggle teams did (card + address + the day the card was first used), adding each account's earlier-purchase history and Vesta's anonymised columns, and training a supervised `HistGradientBoostingClassifier` on the same chronological split gave **0.51**. It does about as well on brand-new accounts (0.51) as on accounts seen before (0.57), so it is not just memorising known fraudsters.
+5. **Reporting what didn't work.** The ablation shows Vesta's columns carry most of the signal, while FinSight's own behavioural features and the Isolation Forest score add nothing measurable on this data. Validation promised 70% precision; the test period delivered 60.8%, because fraud drifts over time. That lower number is the one quoted.
 
-## Architecture
+Full write-ups: [external validation](docs/external-validation.md), [synthetic evaluation report](docs/model-evaluation.md), [IEEE-CIS forest report](docs/ieee-cis-validation.md), [supervised model report](docs/ieee-cis-supervised.md).
 
-```
-┌────────────────────┐   /api/*    ┌─────────────────────┐   SQL   ┌──────────────┐
-│ React + TS (Vite)  │ ──────────▶ │ FastAPI + Pydantic  │ ──────▶ │ PostgreSQL   │
-│ frontend/          │   JSON      │ backend/app/        │         │ 16           │
-└────────────────────┘             └─────────────────────┘         └──────────────┘
-                                             ▲                            ▲    │
-                                             │ loads                      │    │ reads transactions
-                                  ┌─────────────────────────┐   scores   ┌┴────▼──────────────┐
-                                  │ Synthetic generator     │            │ Anomaly pipeline   │
-                                  │ backend/app/synthetic/  │──▶ CSV     │ backend/app/ml/    │──▶ model file,
-                                  └─────────────────────────┘            └────────────────────┘    evaluation report
-```
-
-```
-backend/
-  app/
-    main.py              FastAPI app factory, CORS, routers
-    config.py            settings from environment variables
-    db.py                SQLAlchemy engine, session dependency
-    models.py            tables: customers, merchants, transactions, anomaly_labels,
-                         model_runs, anomaly_scores
-    schemas.py           Pydantic response models
-    api/
-      health.py          liveness and database check
-      filters.py         shared filter/sort parameters and validation
-      transactions.py    list, facets, export, detail, anomaly detail and summary endpoints
-      model.py           active model, settings and evaluation summary
-    ml/
-      features.py        causal per-customer behavioural features
-      evaluate.py        time-based split, PR-AUC/precision/recall, per-type and per-event recall
-      baseline.py        rule-based baseline
-      model.py           Isolation Forest wrapper (fit, score, percentile, save/load)
-      explain.py         per-feature contributions (Shapley values) and their sanity check
-      train.py           selection, threshold, evaluation and scoring in one pipeline
-      store.py           read training data, write runs and scores
-      report.py          Markdown evaluation report
-      ieee_cis.py        external validation on the IEEE-CIS fraud dataset (local data only)
-      ieee_supervised.py supervised fraud model on IEEE-CIS, with the Isolation Forest as an input
-      cli.py             command-line entry point
-    synthetic/
-      catalog.py         personas, categories, cities, fictional merchants
-      generator.py       normal behaviour + budget calibration
-      anomalies.py       labelled anomaly injection
-      io.py              CSV export and database loading
-      cli.py             command-line entry point
-  tests/                 pytest suite (generator, IO, API, ML pipeline)
-frontend/
-  src/
-    pages/               Overview, Transactions and Alerts pages
-    components/          status strip, filter bar, table, pagination, detail drawer, anomaly panel with explanations, model card
-    lib/                 typed API client, filter/URL state, hash router, formatting, feature wording
-docker-compose.yml       local PostgreSQL
-docs/model-evaluation.md generated evaluation report for the current model
-docs/ieee-cis-validation.md      generated report for the IEEE-CIS external validation
-docs/ieee-cis-supervised.md      generated report for the supervised IEEE-CIS model
-docs/external-validation.md      what the IEEE-CIS results mean, and their caveats
-.github/workflows/ci.yml backend tests, Postgres load and training, frontend tests and build
-```
-
-## Getting started
-
-Requirements: Python 3.11+, Node 20+, and Docker (or any PostgreSQL 16 server).
-
-```bash
-# 1. Database
-docker compose up -d db
-
-# 2. Backend
-cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-cp .env.example .env    # defaults already match docker compose
-python -m app.synthetic.cli --load-db --csv ../data/synthetic
-python -m app.ml.cli --report ../docs/model-evaluation.md   # train, evaluate, store scores (~30 s)
-uvicorn app.main:app --reload    # http://localhost:8000/docs
-
-# 3. Frontend (new terminal)
-cd frontend
-npm install
-npm run dev    # http://localhost:5173
-```
-
-`DATABASE_URL` defaults to `postgresql+psycopg://finsight:finsight@localhost:5432/finsight`. Export a different value to use another server.
-
-### Generator options
-
-```bash
-python -m app.synthetic.cli --help
-python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30 \
-    --seed 7 --anomaly-rate 0.01 --csv ../data/synthetic --load-db
-```
-
-`--load-db` drops and recreates the FinSight tables (scores included), so running it twice does not duplicate data. Run `python -m app.ml.cli` again afterwards to score the new dataset. With the defaults (500 customers, Jan to Jun 2026, seed 42) you get about 119,000 transactions, 1% of them labelled anomalous.
-
-### Tests
-
-```bash
-cd backend && pytest          # 104 tests: generator, IO, CLI, API, explorer, ML pipeline
-cd frontend && npm test       # 32 tests: filter/URL state, routing, formatting, API client, feature wording
-cd frontend && npm run build  # type check + production build
-```
-
-The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service and trains the model on it.
-
-## API
-
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/api/health` | Service status and a database round-trip check |
-| GET | `/api/summary` | Counts, date range, debit/credit totals, spend by category |
-| GET | `/api/transactions` | Filtered, sorted, paginated list with match count and debit/credit totals |
-| GET | `/api/transactions/facets` | Values for the filter controls: categories, channels, countries, date and amount bounds |
-| GET | `/api/transactions/export.csv` | Same filters and sort as the list, as a CSV download (up to 50,000 rows) |
-| GET | `/api/transactions/{id}` | One transaction, 404 if missing |
-| GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold, feature values and, for the top 5% of scores, each feature's contribution to the score (`scored: false` with a reason for credits or before training) |
-| GET | `/api/daily` | Daily debit series: spend, purchase count, flagged count and mean anomaly score per day (mean score is null before training); `exclude` leaves out categories, repeatable |
-| GET | `/api/alerts` | Flagged transactions, highest score first, each with its top three reasons (accepts the list's filters, `limit` 1 to 200, `offset`) |
-| GET | `/api/lab` | Model lab aggregates: mean Shapley impact per feature over the active run's alerts, and the IEEE-CIS summary (no per-transaction data) |
-| GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
-
-Interactive docs are at `http://localhost:8000/docs`.
-
-**Transaction query parameters** (shared by the list and the export):
-
-| Parameter | Meaning |
-| --- | --- |
-| `q` | Case-insensitive "contains" search over merchant name, transaction ID, account ID and city (max 64 chars; `%` and `_` match literally) |
-| `category` | Repeat for several: `?category=dining&category=coffee` |
-| `customer_id`, `merchant_id` | Exact account or merchant |
-| `direction` | `debit` or `credit` |
-| `channel` | `online`, `in_store`, `pre_authorized` or `transfer` |
-| `country` | Two-letter code |
-| `start`, `end` | Timestamp range, start inclusive and end exclusive |
-| `min_amount`, `max_amount` | Amount range, inclusive |
-| `flagged` | `true`: only transactions the model flagged; `false`: scored and not flagged |
-| `sort`, `order` | `timestamp` (default), `amount`, `merchant_name`, `category`, `customer_id` or `anomaly_score`; `asc` or `desc` (default). Unscored rows sort last |
-| `limit`, `offset` | Page size (1 to 500, default 50) and start row (list only) |
-
-Every transaction in a list, detail or export also carries `anomaly_score` and `flagged` (both `null` for credits). Invalid combinations (end before start, max below min, an unknown sort field) return `422` with a message.
-
-## Transaction explorer
-
-The **Transactions** page (`#/transactions`) is built for working through a large table quickly:
-
-- Search box with a 300 ms debounce, so typing "coffee" sends one request, not six. Press `/` to focus it.
-- Category chips (pick several), date range, direction, channel, country, amount range and account filters. Active filters show as removable pills.
-- Sortable columns, page sizes of 25 to 200, and a running match count with total spent and received for *all* matches, not just the visible page.
-- Click or press Enter on a row for a detail drawer, with one-click drill-downs to everything for that account or merchant.
-- **Export CSV** downloads exactly what is filtered.
-- Filters live in the URL (`#/transactions?category=travel&sort=amount`), so views can be bookmarked and shared, and the back button undoes a filter change.
-- A **Risk** column shows the model's score; flagged rows get a red edge. **Flagged only** (or the overview's "Review flagged" button) lists just the alerts, highest score first.
-- The drawer's **Anomaly assessment** panel shows the score against the alert threshold, how it ranks among training purchases, and the feature values the model saw, translated back into plain language ("24× usual", "first purchase in this country").
-
-![Transaction explorer](docs/images/explorer.png)
-
-### Design decisions
-
-- **One filter definition for two endpoints.** `api/filters.py` turns query parameters into a validated `TransactionQuery`, which both the list and the CSV export use as a FastAPI dependency. The export can't drift out of sync with what the table shows.
-- **Stable paging.** Every sort adds `transaction_id` as a tiebreaker. Without it, rows with equal values (many coffees cost exactly $5.80) could appear on two pages or none, because SQL doesn't guarantee an order for ties. A test pages through a whole category and checks that no row repeats or goes missing.
-- **Trigram indexes for search.** A "contains" search (`ILIKE '%text%'`) can't use a normal B-tree index, so it scanned all 119k rows (about 250 ms per request). PostgreSQL's built-in `pg_trgm` extension indexes three-letter fragments, which brings a typical search down to about 5 to 15 ms. The loader also runs `VACUUM ANALYZE` after inserting. Without it, the planner saw the indexes' unmerged "pending list" from the bulk insert, priced them as expensive and kept scanning the table.
-- **Offset pagination.** Simple, and lets users jump to the last page. Its cost grows with the offset because the database still walks the skipped rows. At this size the last page loads in about 50 ms. With millions of rows, keyset ("seek") pagination would be the fix.
-- **Stale responses can't win.** Each new request aborts the previous one (`AbortController`), so a slow response for an old filter never replaces a newer result. The old rows stay visible, dimmed, while the next page loads.
-- **No labels in the API.** Responses use an explicit Pydantic schema (`TransactionOut`). Tests check that no list, detail or export response contains anything beyond those fields, including for transactions that are labelled anomalous.
-- **No new dependencies.** Routing is a 40-line hash router and the table is plain React. Two pages don't justify a router library or a data-grid package.
+**Contents:** [Methodology](#synthetic-data-methodology) · [Anomaly detection](#anomaly-detection) · [Limitations](#limitations) · [Architecture](#architecture) · [Getting started](#getting-started) · [API](#api) · [Transaction explorer](#transaction-explorer) · [Interface details](#interface-details) · [Feature status](#feature-status) · [Roadmap](#roadmap)
 
 ## Synthetic data methodology
 
@@ -379,8 +245,6 @@ They are computed at training time for the top 5% of scores (every alert plus ne
 
 This is a sanity check, not proof: the features were designed with these patterns in mind. Unusual-hour alerts are the weakest, often explained by the amount instead of the hour, which matches how the pattern is built (a high-value purchase at night).
 
-![Why this score: contributions from a typical purchase to this one](docs/images/anomaly.png)
-
 ### ML design decisions
 
 - **Scores, not labels, in the API.** `anomaly_scores` holds model output only, in its own table. The list, detail and export responses gain `anomaly_score` and `flagged`; tests still check that no label column or anomaly type name appears anywhere in a response.
@@ -405,6 +269,204 @@ This is a sanity check, not proof: the features were designed with these pattern
 - Search is substring matching, not fuzzy or full-text search, so a typo such as "cofee" finds nothing. Searches of one or two characters can't use the trigram index and take about 100 ms.
 - CSV export is capped at 50,000 rows and built in memory. The `X-Truncated` header says when the cap was hit.
 - There is no authentication. Anyone who can reach the API can read every synthetic transaction.
+
+## Architecture
+
+```
+┌────────────────────┐   /api/*    ┌─────────────────────┐   SQL   ┌──────────────┐
+│ React + TS (Vite)  │ ──────────▶ │ FastAPI + Pydantic  │ ──────▶ │ PostgreSQL   │
+│ frontend/          │   JSON      │ backend/app/        │         │ 16           │
+└────────────────────┘             └─────────────────────┘         └──────────────┘
+                                             ▲                            ▲    │
+                                             │ loads                      │    │ reads transactions
+                                  ┌─────────────────────────┐   scores   ┌┴────▼──────────────┐
+                                  │ Synthetic generator     │            │ Anomaly pipeline   │
+                                  │ backend/app/synthetic/  │──▶ CSV     │ backend/app/ml/    │──▶ model file,
+                                  └─────────────────────────┘            └────────────────────┘    evaluation report
+```
+
+```
+backend/
+  app/
+    main.py              FastAPI app factory, CORS, routers
+    config.py            settings from environment variables
+    db.py                SQLAlchemy engine, session dependency
+    models.py            tables: customers, merchants, transactions, anomaly_labels,
+                         model_runs, anomaly_scores
+    schemas.py           Pydantic response models
+    api/
+      health.py          liveness and database check
+      filters.py         shared filter/sort parameters and validation
+      transactions.py    list, facets, export, detail, anomaly detail and summary endpoints
+      model.py           active model, settings and evaluation summary
+    ml/
+      features.py        causal per-customer behavioural features
+      evaluate.py        time-based split, PR-AUC/precision/recall, per-type and per-event recall
+      baseline.py        rule-based baseline
+      model.py           Isolation Forest wrapper (fit, score, percentile, save/load)
+      explain.py         per-feature contributions (Shapley values) and their sanity check
+      train.py           selection, threshold, evaluation and scoring in one pipeline
+      store.py           read training data, write runs and scores
+      report.py          Markdown evaluation report
+      ieee_cis.py        external validation on the IEEE-CIS fraud dataset (local data only)
+      ieee_supervised.py supervised fraud model on IEEE-CIS, with the Isolation Forest as an input
+      cli.py             command-line entry point
+    synthetic/
+      catalog.py         personas, categories, cities, fictional merchants
+      generator.py       normal behaviour + budget calibration
+      anomalies.py       labelled anomaly injection
+      io.py              CSV export and database loading
+      cli.py             command-line entry point
+  tests/                 pytest suite (generator, IO, API, ML pipeline)
+frontend/
+  src/
+    pages/               Overview, Transactions and Alerts pages
+    components/          status strip, filter bar, table, pagination, detail drawer, anomaly panel with explanations, model card
+    lib/                 typed API client, filter/URL state, hash router, formatting, feature wording
+docker-compose.yml       local PostgreSQL
+docs/model-evaluation.md generated evaluation report for the current model
+docs/ieee-cis-validation.md      generated report for the IEEE-CIS external validation
+docs/ieee-cis-supervised.md      generated report for the supervised IEEE-CIS model
+docs/external-validation.md      what the IEEE-CIS results mean, and their caveats
+.github/workflows/ci.yml backend tests, Postgres load and training, frontend tests and build
+```
+
+## Getting started
+
+Requirements: Python 3.11+, Node 20+, and Docker (or any PostgreSQL 16 server).
+
+```bash
+# 1. Database
+docker compose up -d db
+
+# 2. Backend
+cd backend
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env    # defaults already match docker compose
+python -m app.synthetic.cli --load-db --csv ../data/synthetic
+python -m app.ml.cli --report ../docs/model-evaluation.md   # train, evaluate, store scores (~30 s)
+uvicorn app.main:app --reload    # http://localhost:8000/docs
+
+# 3. Frontend (new terminal)
+cd frontend
+npm install
+npm run dev    # http://localhost:5173
+```
+
+`DATABASE_URL` defaults to `postgresql+psycopg://finsight:finsight@localhost:5432/finsight`. Export a different value to use another server.
+
+### Generator options
+
+```bash
+python -m app.synthetic.cli --help
+python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30 \
+    --seed 7 --anomaly-rate 0.01 --csv ../data/synthetic --load-db
+```
+
+`--load-db` drops and recreates the FinSight tables (scores included), so running it twice does not duplicate data. Run `python -m app.ml.cli` again afterwards to score the new dataset. With the defaults (500 customers, Jan to Jun 2026, seed 42) you get about 119,000 transactions, 1% of them labelled anomalous.
+
+### Tests
+
+```bash
+cd backend && pytest          # 104 tests: generator, IO, CLI, API, explorer, ML pipeline
+cd frontend && npm test       # 32 tests: filter/URL state, routing, formatting, API client, feature wording
+cd frontend && npm run build  # type check + production build
+```
+
+The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service and trains the model on it.
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/health` | Service status and a database round-trip check |
+| GET | `/api/summary` | Counts, date range, debit/credit totals, spend by category |
+| GET | `/api/transactions` | Filtered, sorted, paginated list with match count and debit/credit totals |
+| GET | `/api/transactions/facets` | Values for the filter controls: categories, channels, countries, date and amount bounds |
+| GET | `/api/transactions/export.csv` | Same filters and sort as the list, as a CSV download (up to 50,000 rows) |
+| GET | `/api/transactions/{id}` | One transaction, 404 if missing |
+| GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold, feature values and, for the top 5% of scores, each feature's contribution to the score (`scored: false` with a reason for credits or before training) |
+| GET | `/api/daily` | Daily debit series: spend, purchase count, flagged count and mean anomaly score per day (mean score is null before training); `exclude` leaves out categories, repeatable |
+| GET | `/api/alerts` | Flagged transactions, highest score first, each with its top three reasons (accepts the list's filters, `limit` 1 to 200, `offset`) |
+| GET | `/api/lab` | Model lab aggregates: mean Shapley impact per feature over the active run's alerts, and the IEEE-CIS summary (no per-transaction data) |
+| GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
+
+Interactive docs are at `http://localhost:8000/docs`.
+
+**Transaction query parameters** (shared by the list and the export):
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | Case-insensitive "contains" search over merchant name, transaction ID, account ID and city (max 64 chars; `%` and `_` match literally) |
+| `category` | Repeat for several: `?category=dining&category=coffee` |
+| `customer_id`, `merchant_id` | Exact account or merchant |
+| `direction` | `debit` or `credit` |
+| `channel` | `online`, `in_store`, `pre_authorized` or `transfer` |
+| `country` | Two-letter code |
+| `start`, `end` | Timestamp range, start inclusive and end exclusive |
+| `min_amount`, `max_amount` | Amount range, inclusive |
+| `flagged` | `true`: only transactions the model flagged; `false`: scored and not flagged |
+| `sort`, `order` | `timestamp` (default), `amount`, `merchant_name`, `category`, `customer_id` or `anomaly_score`; `asc` or `desc` (default). Unscored rows sort last |
+| `limit`, `offset` | Page size (1 to 500, default 50) and start row (list only) |
+
+Every transaction in a list, detail or export also carries `anomaly_score` and `flagged` (both `null` for credits). Invalid combinations (end before start, max below min, an unknown sort field) return `422` with a message.
+
+## Transaction explorer
+
+The **Transactions** page (`#/transactions`) is built for working through a large table quickly:
+
+- Search box with a 300 ms debounce, so typing "coffee" sends one request, not six. Press `/` to focus it.
+- Category chips (pick several), date range, direction, channel, country, amount range and account filters. Active filters show as removable pills.
+- Sortable columns, page sizes of 25 to 200, and a running match count with total spent and received for *all* matches, not just the visible page.
+- Click or press Enter on a row for a detail drawer, with one-click drill-downs to everything for that account or merchant.
+- **Export CSV** downloads exactly what is filtered.
+- Filters live in the URL (`#/transactions?category=travel&sort=amount`), so views can be bookmarked and shared, and the back button undoes a filter change.
+- A **Risk** column shows the model's score; flagged rows get a red edge. **Flagged only** (or the overview's "Review flagged" button) lists just the alerts, highest score first.
+- The drawer's **Anomaly assessment** panel shows the score against the alert threshold, how it ranks among training purchases, and the feature values the model saw, translated back into plain language ("24× usual", "first purchase in this country").
+
+### Design decisions
+
+- **One filter definition for two endpoints.** `api/filters.py` turns query parameters into a validated `TransactionQuery`, which both the list and the CSV export use as a FastAPI dependency. The export can't drift out of sync with what the table shows.
+- **Stable paging.** Every sort adds `transaction_id` as a tiebreaker. Without it, rows with equal values (many coffees cost exactly $5.80) could appear on two pages or none, because SQL doesn't guarantee an order for ties. A test pages through a whole category and checks that no row repeats or goes missing.
+- **Trigram indexes for search.** A "contains" search (`ILIKE '%text%'`) can't use a normal B-tree index, so it scanned all 119k rows (about 250 ms per request). PostgreSQL's built-in `pg_trgm` extension indexes three-letter fragments, which brings a typical search down to about 5 to 15 ms. The loader also runs `VACUUM ANALYZE` after inserting. Without it, the planner saw the indexes' unmerged "pending list" from the bulk insert, priced them as expensive and kept scanning the table.
+- **Offset pagination.** Simple, and lets users jump to the last page. Its cost grows with the offset because the database still walks the skipped rows. At this size the last page loads in about 50 ms. With millions of rows, keyset ("seek") pagination would be the fix.
+- **Stale responses can't win.** Each new request aborts the previous one (`AbortController`), so a slow response for an old filter never replaces a newer result. The old rows stay visible, dimmed, while the next page loads.
+- **No labels in the API.** Responses use an explicit Pydantic schema (`TransactionOut`). Tests check that no list, detail or export response contains anything beyond those fields, including for transactions that are labelled anomalous.
+- **No new dependencies.** Routing is a 40-line hash router and the table is plain React. Two pages don't justify a router library or a data-grid package.
+
+## Interface details
+
+![Quant-style daily spend chart](docs/images/quant.png)
+
+**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average, a ±2σ Bollinger band and dots on breakout days (closing above the band), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
+
+**Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for small labels, keys, times and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
+
+**Model lab (F4).** One page for every AI piece in the project. The pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it: a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line), the confusion matrix at the alert threshold, which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
+
+It is read-only and shows aggregates only. `/api/lab` is a single GET that sums stored Shapley values over the active run's alerts; it returns no transaction, customer or label. The IEEE-CIS numbers come from `backend/app/ml/data/ieee_cis_summary.json`, a few dozen aggregate figures copied from the two generated reports (the Kaggle data itself is never committed), and a test checks every one of them against those reports so they can't drift.
+
+**Why a replay and not "live" data?** The data is synthetic and stored, so nothing is happening in real time. The tape plays 500 stored purchases in time order, starting two hours before the latest alert so a flagged burst shows up in the flow, and it says "replay" on screen. All motion respects the operating system's reduced-motion setting, which also starts the tape paused.
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Synthetic transaction generator (personas, recurring bills, travel, labelled anomalies) | ✅ Done |
+| PostgreSQL schema and loader, CSV export | ✅ Done |
+| FastAPI: health, dataset summary, filtered/paginated transactions | ✅ Done |
+| React overview dashboard (live data from the API) | ✅ Done |
+| Transaction explorer: search, filters, sorting, pagination, detail drawer, CSV export | ✅ Done |
+| Behavioural feature pipeline (15 causal, per-customer features) | ✅ Done |
+| Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
+| Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
+| Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
+| Live trading-desk interface: black/white with red (risk) and blue (system) signals, status strip with model state and world clocks, F1 to F4 page keys, ticker number rolls | ✅ Done |
+| Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
+| Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, breakouts, weekly candles and alerts per day | ✅ Done |
+| Model lab: an interactive map of every AI component (data, features, Isolation Forest, baselines, supervised IEEE-CIS model, Shapley explainer, threshold, evaluation) with leaderboard, confusion matrix, feature impact, recall by fraud pattern, ablations and tuning | ✅ Done |
+| Further interactive analytics and intelligence / reporting centre | ⏳ Milestone 5 |
 
 ## Roadmap
 
