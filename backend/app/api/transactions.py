@@ -2,68 +2,130 @@
 
 from __future__ import annotations
 
+import csv
+import io
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..models import Customer, Merchant, Transaction
-from ..schemas import CategoryTotal, DatasetSummary, TransactionOut, TransactionPage
+from ..schemas import (
+    CategoryTotal,
+    DatasetSummary,
+    DateBounds,
+    TransactionFacets,
+    TransactionOut,
+    TransactionPage,
+)
+from .filters import TransactionQuery, transaction_query
 
 router = APIRouter(tags=["transactions"])
+
+EXPORT_LIMIT = 50_000
+
+
+def _money(value: object) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"))
+
+
+def _csv_value(value: object) -> object:
+    return value.isoformat() if isinstance(value, datetime) else value
 
 
 @router.get("/transactions", response_model=TransactionPage)
 def list_transactions(
     session: Session = Depends(get_session),
+    query: TransactionQuery = Depends(transaction_query),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
-    customer_id: str | None = Query(None, max_length=12),
-    category: str | None = Query(None, max_length=32),
-    direction: Literal["debit", "credit"] | None = None,
-    start: datetime | None = None,
-    end: datetime | None = None,
-    min_amount: Decimal | None = Query(None, ge=0),
-    max_amount: Decimal | None = Query(None, ge=0),
 ) -> TransactionPage:
-    if start and end and end < start:
-        raise HTTPException(status_code=422, detail="end must be after start")
-    if min_amount is not None and max_amount is not None and max_amount < min_amount:
-        raise HTTPException(status_code=422, detail="max_amount must be >= min_amount")
+    """Filter, search, sort and paginate transactions.
 
-    filters = []
-    if customer_id:
-        filters.append(Transaction.customer_id == customer_id)
-    if category:
-        filters.append(Transaction.category == category)
-    if direction:
-        filters.append(Transaction.direction == direction)
-    if start:
-        filters.append(Transaction.timestamp >= start)
-    if end:
-        filters.append(Transaction.timestamp < end)
-    if min_amount is not None:
-        filters.append(Transaction.amount >= min_amount)
-    if max_amount is not None:
-        filters.append(Transaction.amount <= max_amount)
-
-    total = session.scalar(select(func.count()).select_from(Transaction).where(*filters)) or 0
+    Uses offset pagination, which is simple and lets the UI jump to any page.
+    Its cost grows with the offset (the database still walks the skipped
+    rows), which is fine at this dataset's size; keyset pagination would be
+    the next step for millions of rows.
+    """
+    where = query.where()
+    total, debits, credits = session.execute(
+        select(
+            func.count(),
+            func.coalesce(func.sum(case((Transaction.direction == "debit", Transaction.amount))), 0),
+            func.coalesce(func.sum(case((Transaction.direction == "credit", Transaction.amount))), 0),
+        ).where(*where)
+    ).one()
     rows = session.scalars(
-        select(Transaction)
-        .where(*filters)
-        .order_by(Transaction.timestamp.desc(), Transaction.transaction_id.desc())
-        .limit(limit)
-        .offset(offset)
+        select(Transaction).where(*where).order_by(*query.order_by()).limit(limit).offset(offset)
     ).all()
     return TransactionPage(
         total=total,
         limit=limit,
         offset=offset,
+        sort=query.sort,
+        order=query.order,
+        debit_total=_money(debits),
+        credit_total=_money(credits),
         items=[TransactionOut.model_validate(r) for r in rows],
+    )
+
+
+@router.get("/transactions/facets", response_model=TransactionFacets)
+def transaction_facets(session: Session = Depends(get_session)) -> TransactionFacets:
+    """Distinct values for the explorer's filter controls."""
+
+    def distinct(col) -> list[str]:
+        return list(session.scalars(select(col).distinct().order_by(col)))
+
+    first, last, max_amount = session.execute(
+        select(func.min(Transaction.timestamp), func.max(Transaction.timestamp), func.max(Transaction.amount))
+    ).one()
+    return TransactionFacets(
+        categories=distinct(Transaction.category),
+        channels=distinct(Transaction.channel),
+        countries=distinct(Transaction.country),
+        timestamp=DateBounds(first=first, last=last),
+        max_amount=_money(max_amount or 0),
+    )
+
+
+@router.get(
+    "/transactions/export.csv",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}},
+)
+def export_transactions(
+    session: Session = Depends(get_session),
+    query: TransactionQuery = Depends(transaction_query),
+) -> Response:
+    """Download every matching transaction (up to EXPORT_LIMIT) as CSV.
+
+    The ``X-Total-Count`` header gives the full match count and
+    ``X-Truncated`` says whether the file was cut off at the limit.
+    """
+    where = query.where()
+    total = session.scalar(select(func.count()).select_from(Transaction).where(*where)) or 0
+    rows = session.scalars(
+        select(Transaction).where(*where).order_by(*query.order_by()).limit(EXPORT_LIMIT)
+    ).all()
+
+    buf = io.StringIO()
+    fields = list(TransactionOut.model_fields)
+    writer = csv.writer(buf)
+    writer.writerow(fields)
+    for r in rows:
+        writer.writerow([_csv_value(getattr(r, f)) for f in fields])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="finsight-transactions.csv"',
+            "X-Total-Count": str(total),
+            "X-Truncated": "true" if total > EXPORT_LIMIT else "false",
+        },
     )
 
 

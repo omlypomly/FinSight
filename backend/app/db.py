@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from functools import lru_cache
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
@@ -33,4 +33,11 @@ def init_db(engine: Engine | None = None) -> None:
     """Create all tables that do not exist yet."""
     from . import models  # noqa: F401  (registers the tables on Base.metadata)
 
-    Base.metadata.create_all(engine or get_engine())
+    engine = engine or get_engine()
+    if engine.dialect.name == "postgresql":
+        # Needed by the trigram search indexes on transactions. pg_trgm ships
+        # with PostgreSQL and is a "trusted" extension, so the database owner
+        # can enable it without superuser rights.
+        with engine.begin() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
+    Base.metadata.create_all(engine)
