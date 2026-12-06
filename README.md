@@ -368,7 +368,7 @@ python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30
 
 ### Demo video
 
-`scripts/demo/make-demo.cjs` records a ~30-second walkthrough of the running app with Playwright and assembles it with ffmpeg (title card, captions, results card). See [scripts/demo/README.md](scripts/demo/README.md).
+`scripts/demo/make-demo.cjs` records a ~30-second walkthrough of the running app with Playwright and assembles it with ffmpeg (animated title and results cards, captions, and sound effects synthesised in code). See [scripts/demo/README.md](scripts/demo/README.md).
 
 ### Tests
 
