@@ -194,3 +194,44 @@ def test_alerts_never_reveal_labels(client_with_alerts, dataset):
     text_ = client_with_alerts.get("/api/alerts", params={"limit": 200}).text.lower()
     assert "anomaly_type" not in text_ and "anomaly_event_id" not in text_
     assert not any(kind in text_ for kind in dataset.labels["anomaly_type"].unique())
+
+
+def test_daily_series(client_with_alerts, dataset):
+    days = client_with_alerts.get("/api/daily").json()
+    tx = dataset.transactions
+    debits = tx[tx["direction"] == "debit"]
+    assert [d["date"] for d in days] == sorted({str(t)[:10] for t in debits["timestamp"]})
+    assert sum(d["count"] for d in days) == len(debits)
+    assert sum(float(d["spend"]) for d in days) == pytest.approx(float(debits["amount"].astype(float).sum()), abs=0.05)
+    total_flagged = client_with_alerts.get("/api/model").json()["flagged_count"]
+    assert sum(d["flagged"] for d in days) == total_flagged
+    assert all(d["mean_score"] is not None for d in days)
+
+
+def test_daily_series_can_leave_out_categories(client_with_alerts, dataset):
+    days = client_with_alerts.get("/api/daily", params={"exclude": ["housing", "travel"]}).json()
+    tx = dataset.transactions
+    kept = tx[(tx["direction"] == "debit") & ~tx["category"].isin(["housing", "travel"])]
+    assert sum(d["count"] for d in days) == len(kept)
+    assert sum(float(d["spend"]) for d in days) == pytest.approx(float(kept["amount"].astype(float).sum()), abs=0.05)
+
+
+def test_daily_series_before_training(client):
+    days = client.get("/api/daily").json()
+    assert days and all(d["flagged"] == 0 and d["mean_score"] is None for d in days)
+
+
+# The Model Lab's aggregates come from the same stored explanations.
+def test_lab_feature_impact(client_with_alerts):
+    lab = client_with_alerts.get("/api/lab").json()
+    impact = lab["feature_impact"]
+    assert lab["explained_alerts"] > 0 and impact
+    assert [f["mean_abs"] for f in impact] == sorted((f["mean_abs"] for f in impact), reverse=True)
+    assert sum(f["top_reason_share"] for f in impact) == pytest.approx(1, abs=0.01)
+    assert all(f["description"] for f in impact)
+
+
+def test_lab_returns_no_transaction_data(client_with_alerts):
+    text = client_with_alerts.get("/api/lab").text
+    for leaked in ("transaction_id", "customer_id", "is_anomaly", "TransactionID", "isFraud", "card1\":"):
+        assert leaked not in text

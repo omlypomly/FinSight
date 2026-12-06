@@ -21,6 +21,7 @@ from ..schemas import (
     AnomalyDetail,
     Contribution,
     CategoryTotal,
+    DailyPoint,
     DatasetSummary,
     DateBounds,
     FeatureValue,
@@ -301,3 +302,36 @@ def summary(session: Session = Depends(get_session)) -> DatasetSummary:
             for c, n, t in by_cat
         ],
     )
+
+
+@router.get("/daily", response_model=list[DailyPoint])
+def daily(
+    exclude: list[str] = Query(default=[], description="Categories to leave out, e.g. housing"),
+    session: Session = Depends(get_session),
+) -> list[DailyPoint]:
+    """Debits per calendar day: spend, count, model alerts and mean score.
+
+    The quant chart on the overview draws this like a market series. Moving
+    averages and volatility bands are computed in the browser from it. It
+    leaves out housing, whose monthly rent days would dwarf everything else.
+    """
+    day = func.date(Transaction.timestamp)
+    query = _with_scores(
+        day,
+        func.sum(Transaction.amount),
+        func.count(),
+        func.count().filter(AnomalyScore.is_flagged.is_(True)),
+        func.avg(AnomalyScore.score),
+    ).where(Transaction.direction == "debit")
+    if exclude:
+        query = query.where(Transaction.category.not_in(exclude))
+    rows = session.execute(
+        query
+        .group_by(day)
+        .order_by(day)
+    ).all()
+    return [
+        DailyPoint(date=str(d)[:10], spend=_money(total or 0), count=n, flagged=f or 0,
+                   mean_score=None if m is None else round(float(m), 4))
+        for d, total, n, f, m in rows
+    ]

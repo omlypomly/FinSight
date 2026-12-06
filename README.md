@@ -19,10 +19,27 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 | Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
 | Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
 | Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
-| Trading-terminal interface: status strip with live model state and world clocks, F1 to F3 page keys | ✅ Done |
-| Interactive analytics (Plotly) and intelligence / reporting centre | ⏳ Milestone 5 |
+| Live trading-desk interface: black/white with red (risk) and blue (system) signals, status strip with model state and world clocks, F1 to F4 page keys, ticker number rolls | ✅ Done |
+| Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
+| Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, breakouts, weekly candles and alerts per day | ✅ Done |
+| Model lab: an interactive map of every AI component (data, features, Isolation Forest, baselines, supervised IEEE-CIS model, Shapley explainer, threshold, evaluation) with leaderboard, confusion matrix, feature impact, recall by fraud pattern, ablations and tuning | ✅ Done |
+| Further interactive analytics and intelligence / reporting centre | ⏳ Milestone 5 |
 
-![Overview dashboard](docs/images/overview.png)
+![Overview dashboard with the spend chart and transaction tape](docs/images/overview.png)
+
+![Quant-style daily spend chart](docs/images/quant.png)
+
+**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average, a ±2σ Bollinger band and dots on breakout days (closing above the band), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
+
+**Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for small labels, keys, times and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
+
+![Model lab: the AI pipeline, with per-model numbers](docs/images/lab.png)
+
+**Model lab (F4).** One page for every AI piece in the project. The pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it: a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line), the confusion matrix at the alert threshold, which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
+
+It is read-only and shows aggregates only. `/api/lab` is a single GET that sums stored Shapley values over the active run's alerts; it returns no transaction, customer or label. The IEEE-CIS numbers come from `backend/app/ml/data/ieee_cis_summary.json`, a few dozen aggregate figures copied from the two generated reports (the Kaggle data itself is never committed), and a test checks every one of them against those reports so they can't drift.
+
+**Why a replay and not "live" data?** The data is synthetic and stored, so nothing is happening in real time. The tape plays 500 stored purchases in time order, starting two hours before the latest alert so a flagged burst shows up in the flow, and it says "replay" on screen. All motion respects the operating system's reduced-motion setting, which also starts the tape paused.
 
 ## Architecture
 
@@ -141,7 +158,9 @@ The backend tests use in-memory SQLite so they run without a database server. CI
 | GET | `/api/transactions/export.csv` | Same filters and sort as the list, as a CSV download (up to 50,000 rows) |
 | GET | `/api/transactions/{id}` | One transaction, 404 if missing |
 | GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold, feature values and, for the top 5% of scores, each feature's contribution to the score (`scored: false` with a reason for credits or before training) |
+| GET | `/api/daily` | Daily debit series: spend, purchase count, flagged count and mean anomaly score per day (mean score is null before training); `exclude` leaves out categories, repeatable |
 | GET | `/api/alerts` | Flagged transactions, highest score first, each with its top three reasons (accepts the list's filters, `limit` 1 to 200, `offset`) |
+| GET | `/api/lab` | Model lab aggregates: mean Shapley impact per feature over the active run's alerts, and the IEEE-CIS summary (no per-transaction data) |
 | GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
 
 Interactive docs are at `http://localhost:8000/docs`.

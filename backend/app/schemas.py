@@ -128,6 +128,16 @@ class AnomalyDetail(BaseModel):
     contributions: list[Contribution] | None = None
 
 
+class DailyPoint(BaseModel):
+    """One calendar day of debits: a "market" bar for the quant chart."""
+
+    date: str  # YYYY-MM-DD
+    spend: Decimal
+    count: int
+    flagged: int  # transactions the active model flagged (0 before training)
+    mean_score: float | None  # average anomaly score of the day's debits
+
+
 class Reason(BaseModel):
     name: str
     description: str
@@ -168,3 +178,20 @@ class ModelInfo(BaseModel):
     scored_count: int
     flagged_count: int
     metrics: dict
+
+
+class FeatureImpact(BaseModel):
+    """One feature's average pull on alert scores (aggregated Shapley values)."""
+
+    name: str
+    description: str
+    mean_abs: float
+    top_reason_share: float
+
+
+class LabInfo(BaseModel):
+    """Aggregates for the Model Lab page. No per-transaction data or labels."""
+
+    explained_alerts: int
+    feature_impact: list[FeatureImpact]
+    ieee: dict
