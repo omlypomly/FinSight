@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CategoryBreakdown } from "../components/CategoryBreakdown";
 import { LiveTape } from "../components/LiveTape";
 import { ModelCard } from "../components/ModelCard";
+import { QuantChart } from "../components/QuantChart";
 import { StatCard } from "../components/StatCard";
 import { api, type DatasetSummary, type Health } from "../lib/api";
 import { formatCount, formatCurrency, formatDateRange } from "../lib/format";
@@ -83,6 +84,7 @@ export function OverviewPage() {
               hint="Payroll and pension deposits"
             />
           </section>
+          <QuantChart />
           <LiveTape />
           <ModelCard />
           <CategoryBreakdown rows={state.summary.by_category} />

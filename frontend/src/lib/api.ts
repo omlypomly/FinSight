@@ -125,6 +125,14 @@ export interface ModelInfo {
   };
 }
 
+export interface DailyPoint {
+  date: string;
+  spend: string;
+  count: number;
+  flagged: number;
+  mean_score: number | null;
+}
+
 export interface TransactionPage {
   total: number;
   limit: number;
@@ -184,6 +192,7 @@ export const api = {
   anomaly: (id: string, signal?: AbortSignal) =>
     getJson<AnomalyDetail>(`/api/transactions/${encodeURIComponent(id)}/anomaly`, fetch, signal),
   model: () => getJson<ModelInfo>("/api/model"),
+  daily: () => getJson<DailyPoint[]>("/api/daily"),
   alerts: (params: URLSearchParams, signal?: AbortSignal) =>
     getJson<AlertPage>(`/api/alerts?${params}`, fetch, signal),
   exportUrl: (params: URLSearchParams) => `/api/transactions/export.csv?${params}`,

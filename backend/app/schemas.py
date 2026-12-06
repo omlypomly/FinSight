@@ -128,6 +128,16 @@ class AnomalyDetail(BaseModel):
     contributions: list[Contribution] | None = None
 
 
+class DailyPoint(BaseModel):
+    """One calendar day of debits: a "market" bar for the quant chart."""
+
+    date: str  # YYYY-MM-DD
+    spend: Decimal
+    count: int
+    flagged: int  # transactions the active model flagged (0 before training)
+    mean_score: float | None  # average anomaly score of the day's debits
+
+
 class Reason(BaseModel):
     name: str
     description: str
