@@ -19,10 +19,13 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 | Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
 | Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
 | Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
-| Trading-terminal interface: status strip with live model state and world clocks, F1 to F3 page keys | ✅ Done |
+| Live trading-desk interface: black/white with red (risk) and blue (system) signals, status strip with model state and world clocks, F1 to F3 page keys, ticker number rolls | ✅ Done |
+| Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
 | Interactive analytics (Plotly) and intelligence / reporting centre | ⏳ Milestone 5 |
 
-![Overview dashboard](docs/images/overview.png)
+![Overview dashboard with the transaction tape](docs/images/overview.png)
+
+**Why a replay and not "live" data?** The data is synthetic and stored, so nothing is happening in real time. The tape plays 500 stored purchases in time order, starting two hours before the latest alert so a flagged burst shows up in the flow, and it says "replay" on screen. All motion respects the operating system's reduced-motion setting, which also starts the tape paused.
 
 ## Architecture
 

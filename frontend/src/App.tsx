@@ -30,7 +30,7 @@ export default function App() {
       <Sidebar active={page} />
       <div className="main-col">
         <StatusBar />
-        <main className={page === "overview" ? "content" : "content content--wide"}>
+        <main key={page} className={page === "overview" ? "content" : "content content--wide"}>
           {page === "transactions" && (
             <TransactionsPage
               params={route.params}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { CategoryBreakdown } from "../components/CategoryBreakdown";
+import { LiveTape } from "../components/LiveTape";
 import { ModelCard } from "../components/ModelCard";
 import { StatCard } from "../components/StatCard";
 import { api, type DatasetSummary, type Health } from "../lib/api";
@@ -55,15 +56,34 @@ export function OverviewPage() {
             {formatDateRange(state.summary.first_timestamp, state.summary.last_timestamp)} · synthetic data
           </p>
           <section className="stats">
-            <StatCard label="Transactions" value={formatCount(state.summary.transaction_count)} />
-            <StatCard label="Customers" value={formatCount(state.summary.customer_count)} />
-            <StatCard label="Total spend" value={formatCurrency(state.summary.total_debits, true)} />
+            <StatCard
+              label="Transactions"
+              value={formatCount(state.summary.transaction_count)}
+              numeric={state.summary.transaction_count}
+              format={(n) => formatCount(Math.round(n))}
+            />
+            <StatCard
+              label="Customers"
+              value={formatCount(state.summary.customer_count)}
+              numeric={state.summary.customer_count}
+              format={(n) => formatCount(Math.round(n))}
+            />
+            <StatCard
+              label="Total spend"
+              value={formatCurrency(state.summary.total_debits, true)}
+              numeric={Number(state.summary.total_debits)}
+              format={(n) => formatCurrency(n, true)}
+              tone="red"
+            />
             <StatCard
               label="Total income"
               value={formatCurrency(state.summary.total_credits, true)}
+              numeric={Number(state.summary.total_credits)}
+              format={(n) => formatCurrency(n, true)}
               hint="Payroll and pension deposits"
             />
           </section>
+          <LiveTape />
           <ModelCard />
           <CategoryBreakdown rows={state.summary.by_category} />
         </>
