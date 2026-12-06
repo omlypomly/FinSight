@@ -1,0 +1,44 @@
+{
+  "note": "Aggregate test metrics copied from docs/ieee-cis-validation.md and docs/ieee-cis-supervised.md, which app.ml.ieee_cis and app.ml.ieee_supervised generate from the local Kaggle data. No rows, labels or identifiers from the dataset are included; tests/test_lab.py checks every number here against those reports.",
+  "data": {"transactions": 590540, "fraud": 20663, "days": 182},
+  "random_pr_auc": 0.034,
+  "splits": [
+    {"name": "warm-up", "transactions": 56059, "fraud": 1521},
+    {"name": "train", "transactions": 263875, "fraud": 9361},
+    {"name": "validation", "transactions": 97625, "fraud": 3839},
+    {"name": "test", "transactions": 172981, "fraud": 5942}
+  ],
+  "supervised": {
+    "model": "HistGradientBoostingClassifier",
+    "rounds": 550,
+    "features": 239,
+    "threshold": 0.270,
+    "precision_target": 0.70,
+    "alert_budget": 4272,
+    "seed_pr_auc": "0.510 ± 0.001"
+  },
+  "leaderboard": [
+    {"model": "Supervised model", "pr_auc": 0.509, "roc_auc": 0.893, "precision": 0.608, "recall": 0.437},
+    {"model": "Blocklist: account had fraud in training", "pr_auc": 0.097, "roc_auc": 0.566, "precision": 0.491, "recall": 0.137},
+    {"model": "Isolation Forest (unsupervised)", "pr_auc": 0.066, "roc_auc": 0.698, "precision": 0.057, "recall": 0.041},
+    {"model": "Rule-based baseline", "pr_auc": 0.034, "roc_auc": 0.500, "precision": 0.036, "recall": 0.026},
+    {"model": "Random ranking", "pr_auc": 0.034, "roc_auc": 0.500, "precision": 0.034, "recall": 0.025}
+  ],
+  "seen_vs_new": [
+    {"rows": "Account seen before", "transactions": 54444, "fraud_rate": 0.016, "pr_auc": 0.566, "precision": 0.823, "recall": 0.350, "forest_pr_auc": 0.031},
+    {"rows": "New account", "transactions": 118537, "fraud_rate": 0.043, "pr_auc": 0.512, "precision": 0.587, "recall": 0.452, "forest_pr_auc": 0.075}
+  ],
+  "ablations": [
+    {"group": "All groups", "features": 239, "pr_auc": 0.509, "precision": 0.608, "recall": 0.437},
+    {"group": "Without amount, time of day, card, address, email domains, product", "features": 223, "pr_auc": 0.482, "precision": 0.612, "recall": 0.410},
+    {"group": "Without Vesta's anonymised C, D, M and V columns", "features": 61, "pr_auc": 0.397, "precision": 0.640, "recall": 0.259},
+    {"group": "Without account history (card1 + addr1 + first-use day), past rows only", "features": 208, "pr_auc": 0.505, "precision": 0.620, "recall": 0.419},
+    {"group": "Without FinSight's 13 behavioural features and the Isolation Forest score", "features": 225, "pr_auc": 0.514, "precision": 0.622, "recall": 0.430}
+  ],
+  "forest_by_key": [
+    {"key": "card1 + addr1", "customers": 39974, "single_share": 0.394,
+     "models": {"Isolation Forest (behavioural features)": 0.060, "Isolation Forest (context-free features)": 0.075, "Rule-based baseline": 0.042, "Reference: supervised gradient boosting, same features": 0.121}},
+    {"key": "card1 + addr1 + first-use day", "customers": 217850, "single_share": 0.575,
+     "models": {"Isolation Forest (behavioural features)": 0.066, "Isolation Forest (context-free features)": 0.077, "Rule-based baseline": 0.034, "Reference: supervised gradient boosting, same features": 0.113}}
+  ]
+}

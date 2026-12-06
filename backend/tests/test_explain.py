@@ -219,3 +219,19 @@ def test_daily_series_can_leave_out_categories(client_with_alerts, dataset):
 def test_daily_series_before_training(client):
     days = client.get("/api/daily").json()
     assert days and all(d["flagged"] == 0 and d["mean_score"] is None for d in days)
+
+
+# The Model Lab's aggregates come from the same stored explanations.
+def test_lab_feature_impact(client_with_alerts):
+    lab = client_with_alerts.get("/api/lab").json()
+    impact = lab["feature_impact"]
+    assert lab["explained_alerts"] > 0 and impact
+    assert [f["mean_abs"] for f in impact] == sorted((f["mean_abs"] for f in impact), reverse=True)
+    assert sum(f["top_reason_share"] for f in impact) == pytest.approx(1, abs=0.01)
+    assert all(f["description"] for f in impact)
+
+
+def test_lab_returns_no_transaction_data(client_with_alerts):
+    text = client_with_alerts.get("/api/lab").text
+    for leaked in ("transaction_id", "customer_id", "is_anomaly", "TransactionID", "isFraud", "card1\":"):
+        assert leaked not in text

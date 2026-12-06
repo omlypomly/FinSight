@@ -10,8 +10,9 @@ const NAV: NavItem[] = [
   { id: "overview", label: "Overview", key: "F1", href: "#/" },
   { id: "transactions", label: "Transactions", key: "F2", href: "#/transactions" },
   { id: "alerts", label: "Alerts", key: "F3", href: "#/alerts" },
-  { id: "analytics", label: "Analytics", key: "F4", milestone: 5 },
-  { id: "intelligence", label: "Intelligence", key: "F5", milestone: 5 },
+  { id: "lab", label: "Model lab", key: "F4", href: "#/lab" },
+  { id: "analytics", label: "Analytics", key: "F5", milestone: 5 },
+  { id: "intelligence", label: "Intelligence", key: "F6", milestone: 5 },
 ];
 
 export function Sidebar({ active }: { active: string }) {

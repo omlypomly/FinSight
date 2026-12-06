@@ -3,17 +3,18 @@ import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { useHashRoute } from "./lib/router";
 import { AlertsPage } from "./pages/AlertsPage";
+import { LabPage } from "./pages/LabPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
 
-const PAGES = { "/": "overview", "/transactions": "transactions", "/alerts": "alerts" } as const;
-const KEYS: Record<string, string> = { F1: "/", F2: "/transactions", F3: "/alerts" };
+const PAGES = { "/": "overview", "/transactions": "transactions", "/alerts": "alerts", "/lab": "lab" } as const;
+const KEYS: Record<string, string> = { F1: "/", F2: "/transactions", F3: "/alerts", F4: "/lab" };
 
 export default function App() {
   const [route, navigate] = useHashRoute();
   const page = PAGES[route.path as keyof typeof PAGES] ?? "overview";
 
-  // F1 to F3 switch pages, like the function keys on a trading terminal.
+  // F1 to F4 switch pages, like the function keys on a trading terminal.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const path = KEYS[e.key];
@@ -45,6 +46,7 @@ export default function App() {
             />
           )}
           {page === "overview" && <OverviewPage />}
+          {page === "lab" && <LabPage />}
         </main>
       </div>
     </div>

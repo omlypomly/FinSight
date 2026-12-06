@@ -98,10 +98,13 @@ export interface ModelMetrics {
   pr_auc: number | null;
   roc_auc: number | null;
   flagged: number;
+  true_positives?: number;
   false_positives: number;
+  false_negatives?: number;
   precision: number;
   recall: number;
   f1: number;
+  recall_by_type?: Record<string, { count: number; detected: number; recall: number }>;
 }
 
 export interface ModelInfo {
@@ -117,12 +120,39 @@ export interface ModelInfo {
   metrics: {
     test: Record<"isolation_forest" | "rules_baseline" | "context_free_forest", ModelMetrics>;
     validation: Record<"isolation_forest" | "rules_baseline" | "context_free_forest", ModelMetrics>;
+    selection?: { max_samples: number; max_features: number; validation_pr_auc: number }[];
+    seed_stability?: { runs: number; test_pr_auc_mean: number; test_pr_auc_std: number; test_pr_auc_min: number; test_pr_auc_max: number };
+    split_sizes?: Record<string, { n: number; positives: number }>;
     explanations?: {
       baseline_score: number;
       explained_rows: number;
       test_agreement: Record<string, { explained: number; top1: number; top3: number }>;
     };
   };
+}
+
+export interface FeatureImpact {
+  name: string;
+  description: string;
+  mean_abs: number;
+  top_reason_share: number;
+}
+
+export interface IeeeSummary {
+  data: { transactions: number; fraud: number; days: number };
+  random_pr_auc: number;
+  splits: { name: string; transactions: number; fraud: number }[];
+  supervised: { model: string; rounds: number; features: number; threshold: number; precision_target: number; alert_budget: number; seed_pr_auc: string };
+  leaderboard: { model: string; pr_auc: number; roc_auc: number; precision: number; recall: number }[];
+  seen_vs_new: { rows: string; transactions: number; fraud_rate: number; pr_auc: number; precision: number; recall: number; forest_pr_auc: number }[];
+  ablations: { group: string; features: number; pr_auc: number; precision: number; recall: number }[];
+  forest_by_key: { key: string; customers: number; single_share: number; models: Record<string, number> }[];
+}
+
+export interface LabInfo {
+  explained_alerts: number;
+  feature_impact: FeatureImpact[];
+  ieee: IeeeSummary;
 }
 
 export interface DailyPoint {
@@ -192,6 +222,7 @@ export const api = {
   anomaly: (id: string, signal?: AbortSignal) =>
     getJson<AnomalyDetail>(`/api/transactions/${encodeURIComponent(id)}/anomaly`, fetch, signal),
   model: () => getJson<ModelInfo>("/api/model"),
+  lab: () => getJson<LabInfo>("/api/lab"),
   daily: (exclude: string[] = []) =>
     getJson<DailyPoint[]>(`/api/daily${exclude.length ? "?" + exclude.map((c) => `exclude=${encodeURIComponent(c)}`).join("&") : ""}`),
   alerts: (params: URLSearchParams, signal?: AbortSignal) =>

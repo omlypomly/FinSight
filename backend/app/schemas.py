@@ -178,3 +178,20 @@ class ModelInfo(BaseModel):
     scored_count: int
     flagged_count: int
     metrics: dict
+
+
+class FeatureImpact(BaseModel):
+    """One feature's average pull on alert scores (aggregated Shapley values)."""
+
+    name: str
+    description: str
+    mean_abs: float
+    top_reason_share: float
+
+
+class LabInfo(BaseModel):
+    """Aggregates for the Model Lab page. No per-transaction data or labels."""
+
+    explained_alerts: int
+    feature_impact: list[FeatureImpact]
+    ieee: dict

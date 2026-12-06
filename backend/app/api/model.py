@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from functools import lru_cache
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -9,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..ml.features import FEATURE_DESCRIPTIONS
 from ..models import AnomalyScore, ModelRun
-from ..schemas import FeatureInfo, ModelInfo
+from ..schemas import FeatureInfo, FeatureImpact, LabInfo, ModelInfo
 
 router = APIRouter(tags=["model"])
 
@@ -41,3 +45,55 @@ def active_model(session: Session = Depends(get_session)) -> ModelInfo:
         flagged_count=flagged or 0,
         metrics=run.metrics,
     )
+
+
+IEEE_SUMMARY = Path(__file__).resolve().parent.parent / "ml" / "data" / "ieee_cis_summary.json"
+
+
+@lru_cache(maxsize=1)
+def ieee_summary() -> dict:
+    """Aggregate IEEE-CIS results (no dataset rows), shipped with the code."""
+    return json.loads(IEEE_SUMMARY.read_text())
+
+
+@router.get("/lab", response_model=LabInfo)
+def model_lab(session: Session = Depends(get_session)) -> LabInfo:
+    """Everything the Model Lab page shows beyond /api/model, read-only.
+
+    Feature impact is aggregated over the stored Shapley contributions of the
+    active run's alerts: the mean absolute contribution of each feature, and
+    how often it is the top reason. Nothing per transaction is returned.
+    """
+    run = session.scalar(select(ModelRun).where(ModelRun.is_active.is_(True)))
+    impact: list[FeatureImpact] = []
+    n = 0
+    if run is not None:
+        rows = session.scalars(
+            select(AnomalyScore.contributions).where(
+                AnomalyScore.run_id == run.run_id,
+                AnomalyScore.is_flagged.is_(True),
+                AnomalyScore.contributions.is_not(None),
+            )
+        ).all()
+        totals: dict[str, float] = {}
+        tops: dict[str, int] = {}
+        for contrib in rows:
+            for name, value in contrib.items():
+                totals[name] = totals.get(name, 0.0) + abs(value)
+            top = max(contrib, key=lambda k: contrib[k])
+            tops[top] = tops.get(top, 0) + 1
+        n = len(rows)
+        impact = sorted(
+            (
+                FeatureImpact(
+                    name=name,
+                    description=FEATURE_DESCRIPTIONS.get(name, name),
+                    mean_abs=round(total / n, 5),
+                    top_reason_share=round(tops.get(name, 0) / n, 4),
+                )
+                for name, total in totals.items()
+            ),
+            key=lambda f: f.mean_abs,
+            reverse=True,
+        )
+    return LabInfo(explained_alerts=n if impact else 0, feature_impact=impact, ieee=ieee_summary())
