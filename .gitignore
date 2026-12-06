@@ -9,3 +9,10 @@ dist/
 /data/
 *.tsbuildinfo
 /backend/artifacts/
+# IEEE-CIS Fraud Detection (Kaggle). Its rules forbid redistribution: keep it local.
+ieee-fraud-detection*.zip
+train_transaction.csv
+train_identity.csv
+test_transaction.csv
+test_identity.csv
+sample_submission.csv

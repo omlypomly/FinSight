@@ -60,6 +60,7 @@ backend/
       train.py           selection, threshold, evaluation and scoring in one pipeline
       store.py           read training data, write runs and scores
       report.py          Markdown evaluation report
+      ieee_cis.py        external validation on the IEEE-CIS fraud dataset (local data only)
       cli.py             command-line entry point
     synthetic/
       catalog.py         personas, categories, cities, fictional merchants
@@ -75,6 +76,8 @@ frontend/
     lib/                 typed API client, filter/URL state, hash router, formatting, feature wording
 docker-compose.yml       local PostgreSQL
 docs/model-evaluation.md generated evaluation report for the current model
+docs/ieee-cis-validation.md      generated report for the IEEE-CIS external validation
+docs/external-validation.md      what the IEEE-CIS results mean, and their caveats
 .github/workflows/ci.yml backend tests, Postgres load and training, frontend tests and build
 ```
 
@@ -278,6 +281,29 @@ The forest misses most **amount spikes**, which a one-line rule catches. A purch
 
 **False alarms** are mostly **travel** (12 of 23): real trips abroad look like the start of impossible travel. The generator includes legitimate trips and large purchases on purpose so a model can't score well by flagging "anything foreign" or "anything big".
 
+### 5. External validation on real fraud labels (IEEE-CIS)
+
+Synthetic anomalies we designed ourselves can't tell us how the model does on real fraud, so the same pipeline also runs on the [IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) dataset: 590,540 real e-commerce transactions from Vesta with chargeback labels (3.5% fraud). Card number and billing region stand in for a customer, `TransactionDT` for time, and the split is again chronological.
+
+| Test period (last ~2 months) | PR-AUC | Precision | Recall |
+| --- | ---: | ---: | ---: |
+| Random ranking | 0.034 | 3.4% | n/a |
+| Rule-based baseline | 0.042 | 4.6% | 14.9% |
+| Isolation Forest, behavioural features | 0.060 | 7.2% | 35.8% |
+| Isolation Forest, context-free features | 0.075 | 9.2% | 54.2% |
+| *Reference: supervised gradient boosting, same features* | *0.121* | *15.3%* | *28.6%* |
+
+**The 0.90 from synthetic data does not carry over.** On real fraud the forest is about 1.8× better than random and beats the rules, but the behavioural features that made the difference on synthetic data do *not* help here: the context-free forest is better. Most pseudo-customers have one or two transactions, so there is little history to compare with, and IEEE-CIS fraud looks more like "an unusual purchase" than "unusual for this person". Even a supervised model that sees the labels only reaches 0.12 with these features, so the limit is mostly the features, not the algorithm. The full reasoning and caveats are in [docs/external-validation.md](docs/external-validation.md), and all numbers in [docs/ieee-cis-validation.md](docs/ieee-cis-validation.md).
+
+To reproduce, download the data from Kaggle yourself (you must accept the competition rules, which forbid redistributing it, so it is not in this repository and is gitignored), then run:
+
+```bash
+cd backend
+python -m app.ml.ieee_cis --data ~/Downloads/ieee-fraud-detection.zip --report ../docs/ieee-cis-validation.md   # ~2.5 min
+```
+
+`--data` also accepts the unzipped folder or `train_transaction.csv`; `--nrows 100000` makes a quick run. Nothing is written to the database.
+
 ### ML design decisions
 
 - **Scores, not labels, in the API.** `anomaly_scores` holds model output only, in its own table. The list, detail and export responses gain `anomaly_score` and `flagged`; tests still check that no label column or anomaly type name appears anywhere in a response.
@@ -287,7 +313,7 @@ The forest misses most **amount spikes**, which a one-line rule catches. A purch
 
 ## Limitations
 
-- The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time. **A PR-AUC of 0.90 here would not carry over to real data.** It shows that the pipeline, features and evaluation work, not that this is a production fraud model.
+- The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time. **A PR-AUC of 0.90 here does not carry over to real data:** on the IEEE-CIS fraud dataset the same pipeline scores 0.06 (random: 0.034). It shows that the pipeline, features and evaluation work, not that this is a production fraud model.
 - The features were designed by someone who knew which patterns were injected. That is a form of optimistic bias that a real team would not get; it is why the context-free comparison and the per-type failures matter more than the headline number.
 - The alert threshold maximises F1 on April. A bank would instead set it from analyst capacity (for example, 50 alerts a day) and the cost of a missed fraud versus a false alarm.
 - The model is trained once on a fixed window. Spending drifts (holidays, new merchants), so production would retrain on a schedule and monitor the score distribution.
@@ -305,6 +331,6 @@ The forest misses most **amount spikes**, which a one-line rule catches. A purch
 
 1. ✅ Project skeleton and synthetic dataset
 2. ✅ Transaction explorer: search, filters, sorting, customer and merchant drill-down, CSV export
-3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer
+3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer, external validation on IEEE-CIS real fraud labels
 4. Explanations: the top reasons behind each score (for example, per-feature contributions), an Anomalies review page, and a fix for missed amount spikes (per-feature robust z-scores combined with the forest, or a per-category model)
 5. Analytics and intelligence centre: Plotly charts, generated reports, model monitoring, and a feedback loop where marking an alert "not fraud" is used to improve the model

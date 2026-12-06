@@ -52,6 +52,11 @@ class TrainingConfig:
     random_state: int = 0
     warmup_days: int = 14
     seed_checks: int = 4  # extra random seeds refitted to measure run-to-run variation
+    # Which features the forest sees. Datasets without some signals (e.g. the
+    # all-online IEEE-CIS data has no in-store purchases) drop the columns
+    # that would be constant.
+    feature_columns: tuple[str, ...] = FEATURE_COLUMNS
+    context_free_columns: tuple[str, ...] = CONTEXT_FREE_COLUMNS
     grid: dict[str, list] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_GRID.items()})
 
 
@@ -122,7 +127,7 @@ def train_and_evaluate(
     keys = list(cfg.grid)
     for values in product(*(cfg.grid[k] for k in keys)):
         params = dict(zip(keys, values))
-        model = AnomalyModel.fit(train_feats, n_estimators=cfg.n_estimators,
+        model = AnomalyModel.fit(train_feats, columns=cfg.feature_columns, n_estimators=cfg.n_estimators,
                                  random_state=cfg.random_state, **params)
         val_scores = model.score(val_feats)
         ap = classification_metrics(y_val, val_scores, np.inf)["pr_auc"]
@@ -138,7 +143,7 @@ def train_and_evaluate(
     # 5. Score everything and compare with the baselines.
     scores = model.score(features)
     rules = baseline.rule_scores(features).to_numpy()
-    plain = AnomalyModel.fit(train_feats, columns=CONTEXT_FREE_COLUMNS, n_estimators=cfg.n_estimators,
+    plain = AnomalyModel.fit(train_feats, columns=cfg.context_free_columns, n_estimators=cfg.n_estimators,
                              random_state=cfg.random_state, **best_params)
     plain_scores = plain.score(features)
     plain_threshold = best_f1_threshold(y_val, plain_scores[masks["validation"]])
@@ -167,7 +172,7 @@ def train_and_evaluate(
     test_y = lab["y"].to_numpy()[masks["test"]]
     seed_aps = [metrics["test"]["isolation_forest"]["pr_auc"]]
     for seed in range(1, cfg.seed_checks + 1):
-        alt = AnomalyModel.fit(train_feats, n_estimators=cfg.n_estimators,
+        alt = AnomalyModel.fit(train_feats, columns=cfg.feature_columns, n_estimators=cfg.n_estimators,
                                random_state=cfg.random_state + seed, **best_params)
         alt_scores = alt.score(features[masks["test"]])
         seed_aps.append(classification_metrics(test_y, alt_scores, np.inf)["pr_auc"])
