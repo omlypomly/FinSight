@@ -3,7 +3,7 @@
  * sine waves and filtered noise, so there are no audio files and no licences.
  *
  *   const mix = new Mix(seconds);
- *   mix.click(1.2); mix.whoosh(3.0, 0.6); ...
+ *   mix.click(1.2); mix.blip(3.0); ...
  *   mix.writeWav("out.wav");
  */
 const fs = require("fs");
@@ -67,26 +67,6 @@ class Mix {
   blip(t, amp = 0.09) {
     this.tone(t, 1175, { dur: 0.18, amp, decay: 0.05 });
     this.tone(t + 0.06, 1568, { dur: 0.25, amp: amp * 0.8, decay: 0.07 });
-  }
-
-  /** Air whoosh: noise through a band-pass whose centre sweeps up then down. */
-  whoosh(t, dur = 0.6, amp = 0.22) {
-    const f = svf();
-    this.add(t, dur, (s) => {
-      const k = s / dur;
-      const env = Math.pow(Math.sin(Math.PI * k), 2);
-      const cutoff = 400 + 3800 * Math.sin(Math.PI * Math.min(1, k * 1.1));
-      return f(this.noise(), cutoff, 1.6).band * env * amp;
-    });
-  }
-
-  /** Noise riser into a hit: a low-pass that opens over `dur` seconds. */
-  riser(t, dur = 1.0, amp = 0.16) {
-    const f = svf();
-    this.add(t, dur, (s) => {
-      const k = s / dur;
-      return f(this.noise(), 200 + 5200 * k * k, 0.9).low * Math.pow(k, 2.2) * amp;
-    });
   }
 
   /** Deep, soft impact: a sine falling from 90 Hz to 38 Hz. */

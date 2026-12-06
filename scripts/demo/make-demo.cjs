@@ -480,15 +480,10 @@ function soundtrack(parts, scenes, clicks, total, file) {
   const mix = new Mix(total + 0.5);
   mix.pad(0, total);
 
-  // Intro: a riser into a soft impact as the headline lands, a chime for the logo.
-  mix.riser(0, INTRO.line1);
+  // Intro: a chime for the logo and a soft impact as the headline lands.
   mix.chime(INTRO.dot, [1318.5, 1975.5], 0.05, 0.6);
   mix.boom(INTRO.line1);
-  mix.whoosh(INTRO.line1 - 0.2, 0.7, 0.12);
   for (let i = 0; i < 4; i++) mix.click(INTRO.chips + i * 0.08 + 0.05, 0.07);
-
-  // A whoosh under every crossfade.
-  parts.slice(1).forEach((p) => mix.whoosh(p.at - 0.2, 0.8, 0.16));
 
   // Scenes: a blip when each caption appears, and a click for every mouse click.
   scenes.forEach((s, i) => {
