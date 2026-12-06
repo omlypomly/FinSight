@@ -23,6 +23,31 @@ def _num(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
+def _explanation_lines(exp: dict | None) -> list[str]:
+    if not exp:
+        return []
+    lines = [
+        "## Explanations",
+        "",
+        f"Each of the {exp['explained_rows']:,} highest-scoring transactions (every alert plus near-misses) "
+        "gets one contribution per feature: Shapley values estimated from random feature orders, measured "
+        "against a typical training transaction (all features at their training median, score "
+        f"{exp['baseline_score']:.3f}). The contributions add up exactly to the transaction's score minus "
+        "that typical score. Method and limits: `app/ml/explain.py`.",
+        "",
+        "As a check, the table compares each flagged test anomaly's top reasons with the features its "
+        "injected pattern should affect (written down from the pattern descriptions beforehand; "
+        "`PATTERN_FEATURES` in `app/ml/explain.py`).",
+        "",
+        "| Type | Flagged and explained | Top reason fits the pattern | One of top 3 fits |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for kind, a in exp["test_agreement"].items():
+        lines.append(f"| `{kind}` | {a['explained']} | {_pct(a['top1'])} | {_pct(a['top3'])} |")
+    return lines + ["", "High agreement means the alerts rest on the right evidence. It is not proof: the "
+                    "features were designed with these patterns in mind.", ""]
+
+
 def render_report(result: TrainingResult) -> str:
     m = result.metrics
     s = result.split
@@ -86,6 +111,7 @@ def render_report(result: TrainingResult) -> str:
         *(f"| {r['category']} | {r['false_positives']} |"
           for r in m["test"]["isolation_forest"]["false_positives_by_category"]),
         "",
+        *_explanation_lines(m.get("explanations")),
         "## Model selection (validation)",
         "",
         "| max_samples | max_features | Validation PR-AUC |",

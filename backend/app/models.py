@@ -114,6 +114,8 @@ class AnomalyScore(Base):
 
     ``features`` keeps the model inputs for this row so the API can show what
     the model saw without recomputing a customer's whole history.
+    ``contributions`` holds each feature's share of the score (Shapley values,
+    see :mod:`app.ml.explain`) for the top-scoring rows, and is NULL elsewhere.
     """
 
     __tablename__ = "anomaly_scores"
@@ -127,3 +129,4 @@ class AnomalyScore(Base):
     is_flagged: Mapped[bool] = mapped_column(Boolean, index=True)
     split: Mapped[str] = mapped_column(String(12))  # warmup | train | validation | test
     features: Mapped[dict] = mapped_column(JSON)
+    contributions: Mapped[dict | None] = mapped_column(JSON, nullable=True)

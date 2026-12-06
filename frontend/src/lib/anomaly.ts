@@ -91,3 +91,55 @@ export function rarityLabel(percentile: number): string {
 export function scoreBarWidth(score: number): number {
   return Math.max(0, Math.min(100, ((score - 0.35) / 0.45) * 100));
 }
+
+/** "Purchases, last hour: 6 purchases" style wording for one feature value. */
+export function reasonText(name: string, value: number): { label: string; value: string } {
+  const fmt = FORMATTERS[name];
+  if (!fmt) return { label: name, value: value.toFixed(3) };
+  return { label: fmt.label, value: fmt.format(value) };
+}
+
+export interface ContributionBar {
+  name: string;
+  label: string;
+  value: string;
+  typical: string;
+  contribution: number;
+  /** Bar length, 0 to 100, relative to the largest absolute contribution. */
+  width: number;
+  direction: "up" | "down";
+}
+
+/**
+ * Bars for the "why this score" chart. Keeps the ``limit`` largest pushes
+ * (up or down) and folds the rest into one "other features" entry, so the
+ * bars still add up to the score gap.
+ */
+export function contributionBars(
+  contributions: { name: string; value: number; typical: number; contribution: number }[],
+  limit = 5,
+): { bars: ContributionBar[]; rest: number } {
+  const sorted = [...contributions].sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+  const shown = sorted.slice(0, limit);
+  const rest = sorted.slice(limit).reduce((s, c) => s + c.contribution, 0);
+  const max = Math.max(...shown.map((c) => Math.abs(c.contribution)), Math.abs(rest), 1e-9);
+  const bars = shown.map((c) => {
+    const now = reasonText(c.name, c.value);
+    return {
+      name: c.name,
+      label: now.label,
+      value: now.value,
+      typical: reasonText(c.name, c.typical).value,
+      contribution: c.contribution,
+      width: (Math.abs(c.contribution) / max) * 100,
+      direction: c.contribution >= 0 ? ("up" as const) : ("down" as const),
+    };
+  });
+  return { bars, rest };
+}
+
+/** Signed score change with three decimals: "+0.142" / "−0.010". */
+export function signed(x: number): string {
+  const v = Math.abs(x).toFixed(3);
+  return x < 0 ? `\u2212${v}` : `+${v}`;
+}

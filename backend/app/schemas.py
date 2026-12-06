@@ -92,6 +92,22 @@ class FeatureValue(FeatureInfo):
     value: float
 
 
+class Contribution(BaseModel):
+    """One feature's share of the anomaly score (a Shapley value).
+
+    ``contribution`` > 0 pushed the score up (towards an alert). ``value`` is
+    what this transaction had, ``typical`` what an ordinary training
+    transaction has (the median). Contributions plus the typical transaction's
+    score add up to this transaction's score.
+    """
+
+    name: str
+    description: str
+    value: float
+    typical: float
+    contribution: float
+
+
 class AnomalyDetail(BaseModel):
     """What the active model said about one transaction, and what it saw."""
 
@@ -105,6 +121,34 @@ class AnomalyDetail(BaseModel):
     threshold: float | None = None
     split: str | None = None
     features: list[FeatureValue] = []
+    # Score of a typical training transaction; contributions explain the gap.
+    baseline_score: float | None = None
+    # Sorted, largest push towards an alert first. None when this row is below
+    # the share of scores that explanations are computed for.
+    contributions: list[Contribution] | None = None
+
+
+class Reason(BaseModel):
+    name: str
+    description: str
+    value: float
+    contribution: float
+
+
+class AlertOut(TransactionOut):
+    """A flagged transaction with the top reasons behind its score."""
+
+    percentile: float
+    split: str
+    reasons: list[Reason]
+
+
+class AlertPage(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    baseline_score: float | None
+    items: list[AlertOut]
 
 
 class ModelInfo(BaseModel):

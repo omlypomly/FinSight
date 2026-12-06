@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { describeFeatures, rarityLabel, scoreBarWidth } from "../lib/anomaly";
+import { contributionBars, describeFeatures, rarityLabel, scoreBarWidth, signed } from "../lib/anomaly";
 import { api, type AnomalyDetail } from "../lib/api";
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; detail: AnomalyDetail };
@@ -72,6 +72,8 @@ export function AnomalyPanel({ transactionId }: { transactionId: string }) {
         {rarityLabel(d.percentile)}. {d.split ? SPLIT_NOTE[d.split] : ""}
       </p>
 
+      <Explanation detail={d} />
+
       <h4>What the model saw</h4>
       <dl className="features">
         {features.map((f) => (
@@ -82,9 +84,65 @@ export function AnomalyPanel({ transactionId }: { transactionId: string }) {
         ))}
       </dl>
       <p className="muted small">
-        Highlighted values are far from this customer's own history. That highlighting is a simple display rule, not
-        the model's reasoning: per-feature explanations of each score come in the next milestone.
+        Amber values are far from this customer's own history (a display rule). The bars above are the model's own
+        reasons.
       </p>
     </section>
+  );
+}
+
+/** Waterfall from a typical transaction's score to this one, one bar per feature. */
+function Explanation({ detail }: { detail: AnomalyDetail }) {
+  if (!detail.contributions || detail.baseline_score === null || detail.score === null) {
+    return (
+      <>
+        <h4>Why this score</h4>
+        <p className="muted small">
+          Explanations are computed for the highest-scoring 5% of purchases (every alert and the near-misses). This
+          one scored too low to need one.
+        </p>
+      </>
+    );
+  }
+  const { bars, rest } = contributionBars(detail.contributions);
+  return (
+    <>
+      <h4>Why this score</h4>
+      <ol className="why" aria-label="Contributions to the anomaly score">
+        <li className="why-row why-row--base">
+          <span className="why-label">Typical purchase</span>
+          <span className="why-track" />
+          <span className="why-value">{detail.baseline_score.toFixed(3)}</span>
+        </li>
+        {bars.map((b) => (
+          <li key={b.name} className={`why-row why-row--${b.direction}`} title={`Typical: ${b.typical}`}>
+            <span className="why-label">
+              {b.label}
+              <span className="why-sub">{b.value}</span>
+            </span>
+            <span className="why-track">
+              <span className="why-bar" style={{ width: `${b.width}%` }} />
+            </span>
+            <span className="why-value">{signed(b.contribution)}</span>
+          </li>
+        ))}
+        {Math.abs(rest) >= 0.0005 && (
+          <li className="why-row why-row--rest">
+            <span className="why-label">Other features</span>
+            <span className="why-track" />
+            <span className="why-value">{signed(rest)}</span>
+          </li>
+        )}
+        <li className="why-row why-row--total">
+          <span className="why-label">This purchase</span>
+          <span className="why-track" />
+          <span className="why-value">{detail.score.toFixed(3)}</span>
+        </li>
+      </ol>
+      <p className="muted small">
+        Each bar is how much one feature moved the score away from a typical purchase (Shapley values: every feature
+        gets its fair share of joint effects, and the bars add up exactly to the score).
+      </p>
+    </>
   );
 }

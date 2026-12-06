@@ -35,6 +35,7 @@ from .evaluate import (
     false_positives_by_category,
     recall_by_type,
 )
+from .explain import DEFAULT_PERMUTATIONS, DEFAULT_TOP_SHARE, Explanations, explain, explanation_agreement
 from .features import FEATURE_COLUMNS, build_features
 from .model import AnomalyModel
 
@@ -58,6 +59,11 @@ class TrainingConfig:
     feature_columns: tuple[str, ...] = FEATURE_COLUMNS
     context_free_columns: tuple[str, ...] = CONTEXT_FREE_COLUMNS
     grid: dict[str, list] = field(default_factory=lambda: {k: list(v) for k, v in DEFAULT_GRID.items()})
+    # Per-feature explanations (Shapley values) for the top-scoring share of
+    # rows. Off for the 590k-row IEEE-CIS runs, which never show them.
+    explain: bool = True
+    explain_top_share: float = DEFAULT_TOP_SHARE
+    explain_permutations: int = DEFAULT_PERMUTATIONS
 
 
 @dataclass
@@ -70,6 +76,7 @@ class TrainingResult:
     scores: pd.DataFrame  # index transaction_id: score, percentile, is_flagged, split
     features: pd.DataFrame
     metrics: dict
+    explanations: Explanations | None = None
 
 
 def _label_frame(index: pd.Index, labels: pd.DataFrame) -> pd.DataFrame:
@@ -184,6 +191,20 @@ def train_and_evaluate(
         "test_pr_auc_max": float(np.max(seed_aps)),
     }
 
+    explanations = None
+    if cfg.explain:
+        explanations = explain(model, features, scores, masks["train"], cfg.explain_top_share,
+                               cfg.explain_permutations, cfg.random_state)
+        metrics["explanations"] = {
+            "method": "Shapley values (permutation sampling, antithetic) against training medians",
+            "baseline_score": explanations.baseline_score,
+            "baseline": explanations.baseline,
+            "explained_rows": int(len(explanations.contributions)),
+            "test_agreement": explanation_agreement(
+                explanations.contributions, lab["anomaly_type"], features.index[masks["test"]],
+                pd.Series(scores >= model.threshold, index=features.index)),
+        }
+
     created = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
     out = pd.DataFrame(
         {
@@ -203,6 +224,7 @@ def train_and_evaluate(
         scores=out,
         features=features,
         metrics=metrics,
+        explanations=explanations,
     )
 
 

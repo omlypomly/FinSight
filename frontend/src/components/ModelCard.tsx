@@ -61,7 +61,7 @@ export function ModelCard() {
     <section className="card model-card" aria-labelledby="model-title">
       <div className="card-head">
         <h2 id="model-title">Anomaly model</h2>
-        <a className="btn btn--ghost" href="#/transactions?flagged=1&sort=anomaly_score">
+        <a className="btn btn--ghost" href="#/alerts">
           Review {formatCount(model.flagged_count)} flagged
         </a>
       </div>
@@ -110,6 +110,21 @@ export function ModelCard() {
         {(forest.positives / Math.max(forest.n, 1)).toFixed(3)}. These are synthetic patterns, so real-world
         performance would be lower.
       </p>
+      {model.metrics.explanations && <ExplanationCheck exp={model.metrics.explanations} />}
     </section>
+  );
+}
+
+/** How often the top reason behind a flagged test anomaly fits the injected pattern. */
+function ExplanationCheck({ exp }: { exp: NonNullable<ModelInfo["metrics"]["explanations"]> }) {
+  const rows = Object.entries(exp.test_agreement);
+  if (rows.length === 0) return null;
+  const n = rows.reduce((s, [, a]) => s + a.explained, 0);
+  const hits = rows.reduce((s, [, a]) => s + a.top1 * a.explained, 0);
+  return (
+    <p className="muted small" style={{ marginBottom: 0 }}>
+      <span className="term-label">XAI</span> For {formatCount(n)} flagged test anomalies, the model's top reason fits
+      the injected pattern {pct(hits / Math.max(n, 1))} of the time. Open any alert to see its reasons.
+    </p>
   );
 }

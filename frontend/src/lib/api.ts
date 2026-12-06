@@ -46,6 +46,36 @@ export interface FeatureValue {
   description: string;
 }
 
+/** One feature's share of the score (a Shapley value). Positive pushes towards an alert. */
+export interface Contribution {
+  name: string;
+  description: string;
+  value: number;
+  typical: number;
+  contribution: number;
+}
+
+export interface Reason {
+  name: string;
+  description: string;
+  value: number;
+  contribution: number;
+}
+
+export interface Alert extends Transaction {
+  percentile: number;
+  split: "warmup" | "train" | "validation" | "test";
+  reasons: Reason[];
+}
+
+export interface AlertPage {
+  total: number;
+  limit: number;
+  offset: number;
+  baseline_score: number | null;
+  items: Alert[];
+}
+
 export interface AnomalyDetail {
   transaction_id: string;
   scored: boolean;
@@ -57,6 +87,9 @@ export interface AnomalyDetail {
   threshold: number | null;
   split: "warmup" | "train" | "validation" | "test" | null;
   features: FeatureValue[];
+  baseline_score: number | null;
+  /** Largest push first. null when the row is below the explained share of scores. */
+  contributions: Contribution[] | null;
 }
 
 export interface ModelMetrics {
@@ -84,6 +117,11 @@ export interface ModelInfo {
   metrics: {
     test: Record<"isolation_forest" | "rules_baseline" | "context_free_forest", ModelMetrics>;
     validation: Record<"isolation_forest" | "rules_baseline" | "context_free_forest", ModelMetrics>;
+    explanations?: {
+      baseline_score: number;
+      explained_rows: number;
+      test_agreement: Record<string, { explained: number; top1: number; top3: number }>;
+    };
   };
 }
 
@@ -146,5 +184,7 @@ export const api = {
   anomaly: (id: string, signal?: AbortSignal) =>
     getJson<AnomalyDetail>(`/api/transactions/${encodeURIComponent(id)}/anomaly`, fetch, signal),
   model: () => getJson<ModelInfo>("/api/model"),
+  alerts: (params: URLSearchParams, signal?: AbortSignal) =>
+    getJson<AlertPage>(`/api/alerts?${params}`, fetch, signal),
   exportUrl: (params: URLSearchParams) => `/api/transactions/export.csv?${params}`,
 };

@@ -332,7 +332,8 @@ def run(raw: pd.DataFrame, cfg: SupervisedConfig | None = None) -> SupervisedRun
     forest_cfg = TrainingConfig(
         n_estimators=fcfg.n_estimators, random_state=fcfg.random_state, warmup_days=fcfg.warmup_days,
         seed_checks=fcfg.seed_checks, grid=fcfg.grid,
-        feature_columns=ieee_cis.IEEE_FEATURES, context_free_columns=ieee_cis.IEEE_CONTEXT_FREE)
+        feature_columns=ieee_cis.IEEE_FEATURES, context_free_columns=ieee_cis.IEEE_CONTEXT_FREE,
+        explain=False)
     tx, customers, labels = ieee_cis.to_frames(raw, ACCOUNT_KEY)
     forest = train_and_evaluate(tx, customers, labels, forest_cfg)
     ids = tx["transaction_id"]
