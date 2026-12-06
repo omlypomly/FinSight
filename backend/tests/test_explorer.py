@@ -33,8 +33,10 @@ def test_no_label_fields_leak(client, dataset):
     labelled = dataset.labels["transaction_id"].iloc[0]
     one = client.get(f"{URL}/{labelled}").json()
     assert set(one) == allowed
-    text = client.get(f"{URL}/export.csv", params={"q": labelled}).text
-    assert "anomal" not in text.lower()
+    text = client.get(f"{URL}/export.csv", params={"q": labelled}).text.lower()
+    # The model's score columns are allowed; the label columns and values are not.
+    assert "anomaly_type" not in text and "anomaly_event_id" not in text
+    assert not any(kind in text for kind in dataset.labels["anomaly_type"].unique())
 
 
 def test_search_is_case_insensitive_over_merchant_names(client, df):

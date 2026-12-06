@@ -173,6 +173,25 @@ export function FilterBar({ filters, facets, onChange }: Props) {
           </label>
         </div>
 
+        <div className="field">
+          <span className="field-label" id="model-label">
+            Anomaly model
+          </span>
+          <div className="segmented" role="group" aria-labelledby="model-label">
+            {[false, true].map((on) => (
+              <button
+                key={String(on)}
+                type="button"
+                aria-pressed={filters.flaggedOnly === on}
+                className={filters.flaggedOnly === on ? "seg seg--on" : "seg"}
+                onClick={() => onChange(on ? { flaggedOnly: true, sort: "anomaly_score", order: "desc" } : { flaggedOnly: false })}
+              >
+                {on ? "Flagged only" : "All"}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <label className="field field--account">
           <span className="field-label">Account</span>
           <DebouncedInput

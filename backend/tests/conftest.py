@@ -23,16 +23,17 @@ def dataset():
 
 @pytest.fixture(scope="session")
 def engine(dataset):
-    # In-memory SQLite shared across threads so tests need no Postgres server.
-    eng = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
+    eng = memory_engine()
     load_to_db(dataset, eng)
     return eng
 
 
-@pytest.fixture()
-def client(engine):
+def memory_engine():
+    # In-memory SQLite shared across threads so tests need no Postgres server.
+    return create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+
+
+def make_client(engine) -> TestClient:
     app = create_app()
     Session = sessionmaker(bind=engine)
 
@@ -44,5 +45,10 @@ def client(engine):
             s.close()
 
     app.dependency_overrides[get_session] = _session
-    with TestClient(app) as c:
+    return TestClient(app)
+
+
+@pytest.fixture()
+def client(engine):
+    with make_client(engine) as c:
         yield c

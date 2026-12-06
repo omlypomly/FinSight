@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Transaction } from "../lib/api";
 import { formatMoney, splitTimestamp, titleCase } from "../lib/format";
+import { AnomalyPanel } from "./AnomalyPanel";
 
 interface Props {
   txn: Transaction;
@@ -69,13 +70,7 @@ export function TransactionDrawer({ txn, onClose, onShowAccount, onShowMerchant 
           </button>
         </div>
 
-        <section className="pending-feature">
-          <h3>Anomaly assessment</h3>
-          <p className="muted">
-            Not scored yet. The detection model is built in Milestone 4. This panel will then show the anomaly score and
-            the reasons a transaction was flagged.
-          </p>
-        </section>
+        <AnomalyPanel transactionId={txn.transaction_id} />
       </aside>
     </>
   );

@@ -29,6 +29,7 @@ describe("URL round trip", () => {
       to: "2026-02-28",
       minAmount: "10",
       maxAmount: "250.5",
+      flaggedOnly: true,
       sort: "amount",
       order: "asc",
       page: 3,
@@ -80,6 +81,13 @@ describe("API parameters", () => {
     expect(p.get("merchant_id")).toBe("M1");
     expect(p.has("merchant_name")).toBe(false);
   });
+
+  it("sends the flagged filter and score sort to the API", () => {
+    const p = toApiFilterParams(f({ flaggedOnly: true, sort: "anomaly_score" }));
+    expect(p.get("flagged")).toBe("true");
+    expect(p.get("sort")).toBe("anomaly_score");
+    expect(toApiFilterParams(f()).has("flagged")).toBe(false);
+  });
 });
 
 describe("validation", () => {
@@ -108,6 +116,7 @@ describe("helpers", () => {
   it("counts active filters", () => {
     expect(activeFilterCount(DEFAULT_FILTERS)).toBe(0);
     expect(activeFilterCount(f({ q: " x ", categories: ["a", "b"], sort: "amount", page: 4 }))).toBe(3);
+    expect(activeFilterCount(f({ flaggedOnly: true }))).toBe(1);
   });
 
   it("always reports at least one page", () => {

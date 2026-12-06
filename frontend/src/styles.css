@@ -876,22 +876,228 @@ th.col-amount .sort {
   justify-content: center;
 }
 
-.pending-feature {
-  border: 1px dashed var(--card-border);
-  border-radius: 10px;
-  padding: 14px 16px;
+/* Anomaly score: table cell, drawer panel, overview card */
+.col-risk {
+  width: 120px;
 }
 
-.pending-feature h3 {
-  margin: 0 0 6px;
+.risk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.risk-bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.risk-bar span {
+  display: block;
+  height: 100%;
+  background: #4b5567;
+  border-radius: inherit;
+}
+
+.risk--flagged {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.risk--flagged .risk-bar span {
+  background: var(--danger);
+}
+
+.row--flagged td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.anomaly {
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 16px 18px 6px;
+  background: var(--bg-elevated);
+}
+
+.anomaly--flagged {
+  border-color: rgba(242, 104, 122, 0.45);
+}
+
+.anomaly h3 {
+  margin: 0;
   font-size: 0.86rem;
   font-weight: 600;
 }
 
-.pending-feature p {
-  margin: 0;
+.anomaly h4 {
+  margin: 18px 0 6px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.anomaly p {
+  margin: 0 0 10px;
   font-size: 0.82rem;
   line-height: 1.5;
+}
+
+.anomaly-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.badge--flagged {
+  color: var(--danger);
+  background: rgba(242, 104, 122, 0.14);
+}
+
+.anomaly-score {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.anomaly-score-value {
+  font-size: 1.6rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  position: relative;
+  height: 6px;
+  margin: 8px 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.anomaly--flagged .meter-fill {
+  background: var(--danger);
+}
+
+.meter-threshold {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.7;
+}
+
+.small {
+  font-size: 0.78rem;
+}
+
+.features {
+  margin: 0 0 12px;
+  display: grid;
+}
+
+.feature {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 0.82rem;
+  border-bottom: 1px solid rgba(35, 42, 54, 0.6);
+}
+
+.feature dt {
+  color: var(--muted);
+}
+
+.feature dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.feature--unusual dd {
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.error-text {
+  color: var(--danger);
+}
+
+.model-card {
+  margin-bottom: 16px;
+}
+
+.model-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.model-compare {
+  display: grid;
+  gap: 10px;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: 220px 1fr 56px;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.86rem;
+}
+
+.compare-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.compare-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4b5567;
+}
+
+.compare-row--primary .compare-bar span {
+  background: var(--accent);
+}
+
+.compare-row--primary {
+  font-weight: 600;
+}
+
+.compare-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 900px) {
@@ -918,6 +1124,12 @@ th.col-amount .sort {
   }
   .bar-row {
     grid-template-columns: 100px 1fr 70px;
+  }
+  .model-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .compare-row {
+    grid-template-columns: 130px 1fr 48px;
   }
   .bar-count {
     display: none;
