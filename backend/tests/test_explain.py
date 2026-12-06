@@ -208,6 +208,14 @@ def test_daily_series(client_with_alerts, dataset):
     assert all(d["mean_score"] is not None for d in days)
 
 
+def test_daily_series_can_leave_out_categories(client_with_alerts, dataset):
+    days = client_with_alerts.get("/api/daily", params={"exclude": ["housing", "travel"]}).json()
+    tx = dataset.transactions
+    kept = tx[(tx["direction"] == "debit") & ~tx["category"].isin(["housing", "travel"])]
+    assert sum(d["count"] for d in days) == len(kept)
+    assert sum(float(d["spend"]) for d in days) == pytest.approx(float(kept["amount"].astype(float).sum()), abs=0.05)
+
+
 def test_daily_series_before_training(client):
     days = client.get("/api/daily").json()
     assert days and all(d["flagged"] == 0 and d["mean_score"] is None for d in days)

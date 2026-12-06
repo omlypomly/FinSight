@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bollinger, breakouts, logBollinger, sma, topDays, weeklyCandles, type DayPoint } from "./quant";
+import { bollinger, breakouts, logBollinger, sma, weeklyCandles, type DayPoint } from "./quant";
 
 describe("indicators", () => {
   it("moving average waits for a full window", () => {
@@ -33,17 +33,11 @@ describe("indicators", () => {
   });
 });
 
-describe("log bands and top days", () => {
+describe("log bands", () => {
   it("log bands are geometric: the mid of 10 and 1000 is 100, and bands stay positive", () => {
     const b = logBollinger([10, 1000], 2, 1);
     expect(b.mid[1]).toBeCloseTo(100);
     expect(b.upper[1]).toBeCloseTo(1000);
     expect(b.lower[1]).toBeCloseTo(10);
-  });
-
-  it("picks the busiest days and ignores zeros", () => {
-    expect(topDays([1, 9, 3, 9, 0], 0.2)).toEqual([1, 3]);
-    expect(topDays([0, 0], 0.5)).toEqual([]);
-    expect(topDays([])).toEqual([]);
   });
 });

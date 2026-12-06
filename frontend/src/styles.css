@@ -2256,3 +2256,22 @@ h1,
   font-family: var(--sans);
   letter-spacing: -0.02em;
 }
+
+/* Quant chart key: one quiet line instead of Plotly's legend. */
+.quant-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.quant-key span { display: inline-flex; align-items: center; gap: 6px; }
+.quant-key .muted { margin-left: auto; }
+.quant-key i { display: inline-block; width: 16px; height: 2px; }
+.quant-key .k-line { background: #fff; }
+.quant-key .k-dash { background: repeating-linear-gradient(90deg, #c77dff 0 3px, transparent 3px 6px); }
+.quant-key .k-band { height: 10px; background: rgba(176, 38, 255, 0.22); border-radius: 2px; }
+.quant-key .k-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 0 1.5px #fff; }
+.quant-key .k-bar { width: 6px; height: 10px; background: var(--danger); border-radius: 1px; }
+.quant-plot { min-height: 400px; }

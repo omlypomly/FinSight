@@ -21,14 +21,14 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 | Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
 | Live trading-desk interface: black/white with red (risk) and blue (system) signals, status strip with model state and world clocks, F1 to F3 page keys, ticker number rolls | ✅ Done |
 | Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
-| Quant-style daily chart (Plotly): spend on a log axis with 7/20-day moving averages, ±2σ bands, breakouts, weekly candles, volume and alerts per day | ✅ Done |
+| Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, breakouts, weekly candles and alerts per day | ✅ Done |
 | Further interactive analytics and intelligence / reporting centre | ⏳ Milestone 5 |
 
 ![Overview dashboard with the spend chart and transaction tape](docs/images/overview.png)
 
 ![Quant-style daily spend chart](docs/images/quant.png)
 
-**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: daily spend on a log axis with 7- and 20-day moving averages and ±2σ Bollinger bands, diamonds on days that close above the band, red triangles on the busiest 10% of alert days, purchases as volume, and alerts per day with the mean anomaly score underneath. A toggle switches to weekly candles. The bands are computed on log spend, because spend moves in percentages and the monthly rent days would otherwise push the lower band below zero. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
+**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average, a ±2σ Bollinger band and dots on breakout days (closing above the band), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
 
 **Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for small labels, keys, times and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
 
@@ -151,7 +151,7 @@ The backend tests use in-memory SQLite so they run without a database server. CI
 | GET | `/api/transactions/export.csv` | Same filters and sort as the list, as a CSV download (up to 50,000 rows) |
 | GET | `/api/transactions/{id}` | One transaction, 404 if missing |
 | GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold, feature values and, for the top 5% of scores, each feature's contribution to the score (`scored: false` with a reason for credits or before training) |
-| GET | `/api/daily` | Daily debit series: spend, purchase count, flagged count and mean anomaly score per day (mean score is null before training) |
+| GET | `/api/daily` | Daily debit series: spend, purchase count, flagged count and mean anomaly score per day (mean score is null before training); `exclude` leaves out categories, repeatable |
 | GET | `/api/alerts` | Flagged transactions, highest score first, each with its top three reasons (accepts the list's filters, `limit` 1 to 200, `offset`) |
 | GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
 

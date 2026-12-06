@@ -77,11 +77,3 @@ export function logBollinger(values: number[], n = 20, k = 2) {
   const back = (xs: (number | null)[]) => xs.map((x) => (x === null ? null : Math.exp(x)));
   return { mid: back(b.mid), upper: back(b.upper), lower: back(b.lower) };
 }
-
-/** Indices of the days in the top ``share`` of a series (ties included). */
-export function topDays(values: number[], share = 0.1): number[] {
-  if (values.length === 0) return [];
-  const sorted = [...values].sort((a, b) => b - a);
-  const cut = sorted[Math.max(0, Math.ceil(values.length * share) - 1)];
-  return values.flatMap((v, i) => (v >= cut && v > 0 ? [i] : []));
-}

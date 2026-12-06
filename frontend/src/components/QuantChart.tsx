@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { formatCount, formatCurrency } from "../lib/format";
-import { breakouts, logBollinger, sma, topDays, weeklyCandles, type DayPoint } from "../lib/quant";
+import { breakouts, logBollinger, weeklyCandles, type DayPoint } from "../lib/quant";
 
 type Mode = "bands" | "candles";
+
+// Rent lands on the 1st and is 20x a normal day; it would flatten the rest.
+const EXCLUDED = ["housing"];
 
 // Saturated desk colours, read from the CSS variables' values.
 const C = {
@@ -25,7 +28,7 @@ export function QuantChart() {
   const plotly = useRef<{ purge(el: HTMLElement): void } | null>(null);
 
   useEffect(() => {
-    api.daily().then(
+    api.daily(EXCLUDED).then(
       (rows) => setPoints(rows.map((r) => ({ ...r, spend: Number(r.spend) }))),
       (err: Error) => setError(err.message),
     );
@@ -63,7 +66,7 @@ export function QuantChart() {
   return (
     <section className="card quant-card" aria-labelledby="quant-title">
       <div className="card-head">
-        <h2 id="quant-title">Spend tape · daily</h2>
+        <h2 id="quant-title">Day-to-day spend · daily</h2>
         <div className="segmented" role="group" aria-label="Chart style">
           {(["bands", "candles"] as const).map((m) => (
             <button
@@ -73,7 +76,7 @@ export function QuantChart() {
               onClick={() => setMode(m)}
               aria-pressed={m === mode}
             >
-              {m === "bands" ? "Line + bands" : "Weekly candles"}
+              {m === "bands" ? "Line" : "Weekly candles"}
             </button>
           ))}
         </div>
@@ -99,20 +102,22 @@ export function QuantChart() {
             <div className="tape-stat purple">{formatCount(stats.breakouts)}</div>
           </div>
           <div>
-            <div className="stat-label">Alert days</div>
-            <div className="tape-stat down">{formatCount(stats.alertDays)}</div>
+            <div className="stat-label">Model alerts</div>
+            <div className="tape-stat down">{formatCount(stats.alerts)}</div>
           </div>
         </div>
       )}
       <div ref={el} className="quant-plot" role="img"
-        aria-label="Daily spend with a 20-day moving average and volatility bands, daily purchase volume, and the model's mean anomaly score" />
+        aria-label="Daily spend excluding housing, with a 20-day moving average, volatility band and model alerts per day" />
       {!points && <p className="muted small">Loading chart…</p>}
-      <p className="muted small quant-note">
-        Top (log scale): daily spend with 7- and 20-day moving averages and ±2σ bands on log spend (purple);
-        diamonds close above the band, red triangles mark the busiest 10% of alert days. Middle: purchases per day
-        (violet when down on the day before). Bottom: model alerts per day (red) and mean anomaly score (purple).
-        Built from the stored synthetic data; the monthly spikes are rent and other bills.
-      </p>
+      <div className="quant-key small">
+        <span><i className="k-line" /> Spend</span>
+        <span><i className="k-dash" /> 20-day average</span>
+        <span><i className="k-band" /> ±2σ band</span>
+        <span><i className="k-dot" /> Breakout</span>
+        <span><i className="k-bar" /> Model alerts</span>
+        <span className="muted">Housing left out: rent days are 20× a normal day. Synthetic data.</span>
+      </div>
     </section>
   );
 }
@@ -130,7 +135,7 @@ function summarise(points: DayPoint[]) {
     change: avg ? (last - avg) / avg : 0,
     vol,
     breakouts: breakouts(spend, upper).length,
-    alertDays: points.filter((p) => p.flagged > 0).length,
+    alerts: points.reduce((n, p) => n + p.flagged, 0),
   };
 }
 
@@ -138,66 +143,67 @@ function figure(points: DayPoint[], mode: Mode) {
   const x = points.map((p) => p.date);
   const spend = points.map((p) => p.spend);
   const { mid, upper, lower } = logBollinger(spend, 20, 2);
-  const ma7 = sma(spend, 7);
   const out = breakouts(spend, upper);
-  const hot = topDays(points.map((p) => p.flagged), 0.1); // the busiest 10% of alert days
+  const floor = Math.min(...spend, ...lower.filter((v): v is number => v !== null)) * 0.9;
+  const ceil = Math.max(...spend, ...upper.filter((v): v is number => v !== null)) * 1.05;
+
+  const band = [
+    { x, y: lower, type: "scatter", mode: "lines", line: { width: 0, shape: "spline" }, hoverinfo: "skip" },
+    { x, y: upper, type: "scatter", mode: "lines", line: { width: 0, shape: "spline" }, hoverinfo: "skip",
+      fill: "tonexty", fillcolor: "rgba(176,38,255,0.09)" },
+  ];
+  const avg = { x, y: mid, type: "scatter", mode: "lines", name: "20-day avg",
+    line: { color: "rgba(199,125,255,0.9)", width: 1.2, dash: "dot", shape: "spline" },
+    hovertemplate: "%{y:$,.0f}" };
 
   const price: Record<string, unknown>[] =
     mode === "bands"
       ? [
-          { x, y: lower, type: "scatter", mode: "lines", line: { width: 0.6, color: "rgba(176,38,255,0.55)" },
-            hoverinfo: "skip", showlegend: false },
-          { x, y: upper, type: "scatter", mode: "lines", line: { width: 0.6, color: "rgba(176,38,255,0.55)" },
-            fill: "tonexty", fillcolor: "rgba(176,38,255,0.14)", name: "±2σ band", hoverinfo: "skip" },
-          { x, y: mid, type: "scatter", mode: "lines", name: "MA 20", line: { color: C.purple, width: 1.6, dash: "dot" } },
-          { x, y: ma7, type: "scatter", mode: "lines", name: "MA 7", line: { color: C.blue, width: 1.6 } },
-          { x, y: spend, type: "scatter", mode: "lines", name: "Spend",
-            line: { color: C.white, width: 1.4, shape: "spline", smoothing: 0.5 } },
+          ...band,
+          // An invisible floor so the spend line can carry a soft gradient down to the axis.
+          { x, y: x.map(() => floor), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
+          { x, y: spend, type: "scatter", mode: "lines", name: "Spend", fill: "tonexty",
+            fillgradient: { type: "vertical", colorscale: [[0, "rgba(124,58,237,0)"], [1, "rgba(176,38,255,0.32)"]] },
+            line: { color: C.white, width: 1.6, shape: "spline", smoothing: 0.6 },
+            hovertemplate: "%{y:$,.0f}" },
+          avg,
+          { x: out.map((i) => x[i]), y: out.map((i) => spend[i]), type: "scatter", mode: "markers", name: "Breakout",
+            marker: { size: 7, color: C.purple, line: { color: C.white, width: 1.5 } }, hovertemplate: "breakout" },
         ]
       : [
+          ...band,
           ((c) => ({
-            type: "candlestick", name: "Weekly", x: c.map((k) => k.start), open: c.map((k) => k.open),
+            type: "candlestick", name: "Week", x: c.map((k) => k.start), open: c.map((k) => k.open),
             high: c.map((k) => k.high), low: c.map((k) => k.low), close: c.map((k) => k.close),
-            increasing: { line: { color: C.blue, width: 1.2 }, fillcolor: C.blue },
-            decreasing: { line: { color: C.red, width: 1.2 }, fillcolor: C.red },
+            increasing: { line: { color: C.blue, width: 1 }, fillcolor: C.blue },
+            decreasing: { line: { color: C.red, width: 1 }, fillcolor: C.red },
+            whiskerwidth: 0,
           }))(weeklyCandles(points)),
-          { x, y: mid, type: "scatter", mode: "lines", name: "MA 20", line: { color: C.purple, width: 1.6, dash: "dot" } },
+          avg,
         ];
 
   const data = [
     ...price,
-    { x: out.map((i) => x[i]), y: out.map((i) => spend[i]), type: "scatter", mode: "markers", name: "Breakout",
-      marker: { symbol: "diamond", size: 8, color: C.purple, line: { color: C.white, width: 1 } } },
-    { x: hot.map((i) => x[i]), y: hot.map((i) => spend[i] * 1.25), type: "scatter", mode: "markers",
-      name: "Alert spike", text: hot.map((i) => `${points[i].flagged} alerts`), hovertemplate: "%{text}<extra></extra>",
-      marker: { symbol: "triangle-down", color: C.red, size: 9, line: { color: "#000", width: 0.5 } } },
-    { x, y: points.map((p) => p.count), type: "bar", name: "Purchases", yaxis: "y2",
-      marker: { color: points.map((p, i) => (i > 0 && p.count < points[i - 1].count ? C.violet : C.blue)), opacity: 0.9 } },
-    { x, y: points.map((p) => p.flagged), type: "bar", name: "Alerts / day", yaxis: "y3",
-      marker: { color: C.red, opacity: 0.9 } },
-    { x, y: points.map((p) => p.mean_score), type: "scatter", mode: "lines", name: "Mean score", yaxis: "y4",
-      line: { color: C.purple, width: 1.6, shape: "spline" } },
+    { x, y: points.map((p) => p.flagged), type: "bar", name: "Alerts", yaxis: "y2",
+      marker: { color: "rgba(255,23,68,0.75)" }, hovertemplate: "%{y} alerts" },
   ];
 
-  const axis = { gridcolor: C.grid, zerolinecolor: C.grid, linecolor: C.grid, tickfont: { color: C.muted, size: 10 } };
+  const axis = { gridcolor: "rgba(255,255,255,0.05)", zeroline: false, showline: false,
+    tickfont: { color: C.muted, size: 10 } };
   const layout = {
-    paper_bgcolor: "#000",
-    plot_bgcolor: "#000",
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
     font: { family: "Inter Variable, Inter, IBM Plex Sans, Roboto, system-ui, sans-serif", color: C.white, size: 11 },
-    margin: { l: 56, r: 48, t: 8, b: 28 },
-    height: 480,
+    margin: { l: 52, r: 12, t: 8, b: 28 },
+    height: 400,
+    showlegend: false,
     hovermode: "x unified",
-    hoverlabel: { bgcolor: "#0a0612", bordercolor: C.purple, font: { color: C.white } },
-    showlegend: true,
-    legend: { orientation: "h", x: 0, y: 1.07, font: { color: C.muted, size: 10 }, bgcolor: "rgba(0,0,0,0)" },
-    xaxis: { ...axis, showspikes: true, spikemode: "across", spikecolor: C.purple, spikethickness: 1, spikedash: "dot",
-      rangeslider: { visible: false }, type: "date" },
-    yaxis: { ...axis, domain: [0.44, 1], type: "log", dtick: "D2", tickprefix: "$", tickformat: "~s" },
-    yaxis2: { ...axis, domain: [0.23, 0.39], tickformat: "~s" },
-    yaxis3: { ...axis, domain: [0, 0.18], tickformat: "d" },
-    yaxis4: { ...axis, overlaying: "y3", side: "right", showgrid: false, tickformat: ".2f" },
-    bargap: 0.2,
-    transition: { duration: 500, easing: "cubic-in-out" },
+    hoverlabel: { bgcolor: "#0a0612", bordercolor: "rgba(176,38,255,0.6)", font: { color: C.white } },
+    xaxis: { ...axis, showgrid: false, type: "date", rangeslider: { visible: false },
+      showspikes: true, spikemode: "across", spikecolor: "rgba(176,38,255,0.6)", spikethickness: 1, spikedash: "solid" },
+    yaxis: { ...axis, domain: [0.26, 1], range: [floor, ceil], nticks: 5, tickprefix: "$", tickformat: "~s" },
+    yaxis2: { ...axis, domain: [0, 0.18], nticks: 3, tickformat: "d" },
+    bargap: 0.35,
   };
   return { data, layout };
 }
