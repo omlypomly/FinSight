@@ -242,6 +242,7 @@ def run(raw: pd.DataFrame, keys: tuple[str, ...] = tuple(CUSTOMER_KEYS),
         n_estimators=base.n_estimators, random_state=base.random_state, warmup_days=base.warmup_days,
         seed_checks=base.seed_checks, grid=base.grid,
         feature_columns=IEEE_FEATURES, context_free_columns=IEEE_CONTEXT_FREE,
+        explain=False,
     )
     runs = []
     for key in keys:

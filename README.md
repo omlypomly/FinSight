@@ -2,9 +2,9 @@
 
 FinSight is a full-stack fintech analytics platform. It generates a realistic synthetic card-transaction dataset, stores it in PostgreSQL, serves it through a FastAPI backend, and shows it in a React dashboard. An Isolation Forest trained on per-customer behavioural features scores every purchase for anomalies, and is evaluated honestly against hidden ground-truth labels.
 
-![Anomaly assessment in the transaction explorer](docs/images/anomaly.png)
+![Alert queue: every flagged purchase with the model's top reasons](docs/images/alerts.png)
 
-> **Status: Milestone 3.** The data pipeline, overview dashboard, transaction explorer and a trained, evaluated anomaly model work end to end. On held-out data the model reaches a PR-AUC of **0.90**, against **0.31** for a rule-based baseline. Those numbers are for synthetic, hand-designed fraud patterns; see [Limitations](#limitations). Per-transaction explanations ("why was this flagged?") are the next milestone.
+> **Status: Milestone 4.** The data pipeline, dashboard, transaction explorer, a trained and evaluated anomaly model, and per-transaction explanations work end to end. On held-out data the model reaches a PR-AUC of **0.90**, against **0.31** for a rule-based baseline, and for 94% of flagged test anomalies its top reason matches the injected pattern. Those numbers are for synthetic, hand-designed fraud patterns; see [Limitations](#limitations).
 
 ## Features
 
@@ -18,7 +18,8 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 | Behavioural feature pipeline (15 causal, per-customer features) | ✅ Done |
 | Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
 | Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
-| Per-transaction explanations of each flag | ⏳ Milestone 4 |
+| Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
+| Trading-terminal interface: status strip with live model state and world clocks, F1 to F3 page keys | ✅ Done |
 | Interactive analytics (Plotly) and intelligence / reporting centre | ⏳ Milestone 5 |
 
 ![Overview dashboard](docs/images/overview.png)
@@ -57,6 +58,7 @@ backend/
       evaluate.py        time-based split, PR-AUC/precision/recall, per-type and per-event recall
       baseline.py        rule-based baseline
       model.py           Isolation Forest wrapper (fit, score, percentile, save/load)
+      explain.py         per-feature contributions (Shapley values) and their sanity check
       train.py           selection, threshold, evaluation and scoring in one pipeline
       store.py           read training data, write runs and scores
       report.py          Markdown evaluation report
@@ -72,8 +74,8 @@ backend/
   tests/                 pytest suite (generator, IO, API, ML pipeline)
 frontend/
   src/
-    pages/               Overview and Transactions pages
-    components/          filter bar, table, pagination, detail drawer, anomaly panel, model card
+    pages/               Overview, Transactions and Alerts pages
+    components/          status strip, filter bar, table, pagination, detail drawer, anomaly panel with explanations, model card
     lib/                 typed API client, filter/URL state, hash router, formatting, feature wording
 docker-compose.yml       local PostgreSQL
 docs/model-evaluation.md generated evaluation report for the current model
@@ -138,7 +140,8 @@ The backend tests use in-memory SQLite so they run without a database server. CI
 | GET | `/api/transactions/facets` | Values for the filter controls: categories, channels, countries, date and amount bounds |
 | GET | `/api/transactions/export.csv` | Same filters and sort as the list, as a CSV download (up to 50,000 rows) |
 | GET | `/api/transactions/{id}` | One transaction, 404 if missing |
-| GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold and feature values for one transaction (`scored: false` with a reason for credits or before training) |
+| GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold, feature values and, for the top 5% of scores, each feature's contribution to the score (`scored: false` with a reason for credits or before training) |
+| GET | `/api/alerts` | Flagged transactions, highest score first, each with its top three reasons (accepts the list's filters, `limit` 1 to 200, `offset`) |
 | GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
 
 Interactive docs are at `http://localhost:8000/docs`.
@@ -279,7 +282,19 @@ Refitting with 5 random seeds gives 0.897 ± 0.005, so the result is not a lucky
 | `unusual_hour` | 74% | 91% |
 | `amount_spike` | **29%** | **93%** |
 
-The forest misses most **amount spikes**, which a one-line rule catches. A purchase that is 30× the customer's usual amount but ordinary in every other way is extreme on *one* feature only, and an Isolation Forest averages over random splits on all 15 features, so a single-feature outlier gets a modest score. Some spikes also land in a category where the customer has one or two past purchases, so "typical" is poorly estimated. Simply OR-ing in the amount rule raises recall to 86% but drops precision from 92% to 42%, so it is not a free fix. Better options are listed in the roadmap.
+The forest misses most **amount spikes**, which a one-line rule catches. A purchase that is 30× the customer's usual amount but ordinary in every other way is extreme on *one* feature only, and an Isolation Forest averages over random splits on all 15 features, so a single-feature outlier gets a modest score. Some spikes also land in a category where the customer has one or two past purchases, so "typical" is poorly estimated. Simply OR-ing in the amount rule raises recall to 86% but drops precision from 92% to 42%, so it is not a free fix.
+
+Milestone 4 tried score-level fixes and kept none. Each candidate was combined with the forest (maximum or sum of training percentiles) and judged on validation PR-AUC:
+
+| Combined with the forest | Validation PR-AUC | Test PR-AUC | Spike recall (test) |
+| --- | ---: | ---: | ---: |
+| Forest alone (current) | 0.855 | 0.899 | 29% |
+| Max with "amount vs. category" tail score | 0.721 | 0.789 | 89% |
+| Max with both amount-ratio tail scores | 0.671 | 0.696 | 93% |
+| Max with the most extreme of all 15 features | 0.447 | 0.399 | 50% |
+| Sum with the most extreme of all 15 features | 0.685 | 0.705 | 75% |
+
+Every version catches more spikes but costs far more elsewhere, because the synthetic data has about 2,900 legitimate purchases at least 18 times a customer's usual amount (big trips, electronics), which look like spikes on amount alone. The honest conclusion is that amount spikes need more context than an amount ratio (merchant type, whether the customer has ever bought that kind of thing), not a different way of mixing scores. The explanations make the trade-off visible: when the forest flags a spike, its top reason is an amount feature (7 of 8 in the test period).
 
 **False alarms** are mostly **travel** (12 of 23): real trips abroad look like the start of impossible travel. The generator includes legitimate trips and large purchases on purpose so a model can't score well by flagging "anything foreign" or "anything big".
 
@@ -321,11 +336,38 @@ python -m app.ml.ieee_supervised --data ~/Downloads/ieee-fraud-detection.zip --r
 
 `--data` also accepts the unzipped folder or `train_transaction.csv`; `--nrows 100000` makes a quick run, and `--no-ablations` skips the per-group refits (about 3 times faster). `--precision 0.8` sets a different precision target for the alert threshold. Nothing is written to the database.
 
+### 6. Explanations: why was this flagged?
+
+Every alert comes with the model's own reasons. `app/ml/explain.py` splits each score into one contribution per feature with **Shapley values**, a method from game theory:
+
+1. Start from a **typical purchase**: every feature at its training median (score 0.348).
+2. Switch this purchase's real values in one at a time, in a random order, and record how much the score moves at each step.
+3. Average each feature's moves over 24 orders (12 random orders, each also reversed, which cancels much of the sampling noise).
+
+The contributions add up **exactly** to "this score minus the typical score", so nothing is hidden, and joint effects ("new merchant" *and* "7 purchases in an hour") are shared fairly between the features involved. Only `model.score` is called, so the method works for any model, and no new dependency is needed (the `shap` package implements the same idea). Two seeds pick the same top reason for 98% of rows.
+
+They are computed at training time for the top 5% of scores (every alert plus near-misses, about 5,700 rows, 18 seconds), stored with the score, and served by `/api/alerts` and the detail panel.
+
+**Do the reasons point at the right evidence?** For each flagged test anomaly, the top reason is compared with the features its injected pattern should affect (listed in `PATTERN_FEATURES` before looking at any explanation):
+
+| Pattern | Flagged | Top reason fits | One of top 3 fits |
+| --- | ---: | ---: | ---: |
+| Card testing | 145 | 97.9% | 100% |
+| Account takeover | 82 | 90.2% | 98.8% |
+| Impossible travel | 31 | 100% | 100% |
+| Unusual hour | 17 | 64.7% | 88.2% |
+| Amount spike | 8 | 87.5% | 100% |
+
+This is a sanity check, not proof: the features were designed with these patterns in mind. Unusual-hour alerts are the weakest, often explained by the amount instead of the hour, which matches how the pattern is built (a high-value purchase at night).
+
+![Why this score: contributions from a typical purchase to this one](docs/images/anomaly.png)
+
 ### ML design decisions
 
 - **Scores, not labels, in the API.** `anomaly_scores` holds model output only, in its own table. The list, detail and export responses gain `anomaly_score` and `flagged`; tests still check that no label column or anomaly type name appears anywhere in a response.
 - **Every run is kept.** `model_runs` stores each run's settings, split, threshold and metrics. Only the active run has scores, so the explorer never mixes two models.
-- **Feature values are stored with each score**, so the detail panel can show what the model saw without recomputing a customer's whole history. The panel highlights values far from the customer's history using a simple display rule, and says so: it is not yet an explanation of the score.
+- **Feature values are stored with each score**, so the detail panel can show what the model saw without recomputing a customer's whole history. Amber values in that list are a display rule (far from the customer's history); the "why this score" bars above them are the model's actual reasons.
+- **Explanations are stored, not computed on request.** The API never loads the model file, so serving stays fast and simple. The cost is a nullable `contributions` column; `save_run` adds it to databases created before it existed.
 - **One new dependency**, scikit-learn (which brings joblib for saving the model).
 
 ## Limitations
@@ -350,5 +392,5 @@ python -m app.ml.ieee_supervised --data ~/Downloads/ieee-fraud-detection.zip --r
 1. ✅ Project skeleton and synthetic dataset
 2. ✅ Transaction explorer: search, filters, sorting, customer and merchant drill-down, CSV export
 3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer, external validation on IEEE-CIS real fraud labels, and a supervised model on IEEE-CIS (PR-AUC 0.51) with the forest as an input
-4. Explanations: the top reasons behind each score (for example, per-feature contributions), an Anomalies review page, and a fix for missed amount spikes (per-feature robust z-scores combined with the forest, or a per-category model)
+4. ✅ Explanations: Shapley contributions for every alert, alert queue, "why this score" panel, trading-terminal restyle. The amount-spike fixes tried were all worse overall and are documented, not shipped
 5. Analytics and intelligence centre: Plotly charts, generated reports, model monitoring, and a feedback loop where marking an alert "not fraud" is used to improve the model

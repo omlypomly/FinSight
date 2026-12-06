@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFeatures, rarityLabel, scoreBarWidth } from "./anomaly";
+import { contributionBars, describeFeatures, rarityLabel, reasonText, scoreBarWidth, signed } from "./anomaly";
 
 const feat = (name: string, value: number) => ({ name, value, description: "" });
 
@@ -44,5 +44,33 @@ describe("score helpers", () => {
     expect(scoreBarWidth(0.1)).toBe(0);
     expect(scoreBarWidth(0.9)).toBe(100);
     expect(scoreBarWidth(0.575)).toBeCloseTo(50);
+  });
+});
+
+describe("explanations", () => {
+  it("words a reason in plain language", () => {
+    expect(reasonText("txns_last_1h", 6)).toEqual({ label: "Purchases, last hour", value: "6 purchases" });
+    expect(reasonText("mystery", 0.5)).toEqual({ label: "mystery", value: "0.500" });
+  });
+
+  it("keeps the largest pushes and folds the rest so the total is unchanged", () => {
+    const c = [
+      { name: "txns_last_1h", value: 6, typical: 0, contribution: 0.2 },
+      { name: "merchant_is_new", value: 1, typical: 0, contribution: 0.05 },
+      { name: "hour_rarity", value: 3, typical: 1, contribution: -0.1 },
+      { name: "is_round_amount", value: 0, typical: 0, contribution: 0.01 },
+    ];
+    const { bars, rest } = contributionBars(c, 3);
+    expect(bars.map((b) => b.name)).toEqual(["txns_last_1h", "hour_rarity", "merchant_is_new"]);
+    expect(bars[0]).toMatchObject({ width: 100, direction: "up", value: "6 purchases", typical: "0 purchases" });
+    expect(bars[1]).toMatchObject({ width: 50, direction: "down" });
+    expect(rest).toBeCloseTo(0.01);
+    const total = bars.reduce((s, b) => s + b.contribution, 0) + rest;
+    expect(total).toBeCloseTo(0.16);
+  });
+
+  it("formats signed changes", () => {
+    expect(signed(0.1421)).toBe("+0.142");
+    expect(signed(-0.01)).toBe("\u22120.010");
   });
 });

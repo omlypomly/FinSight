@@ -12,14 +12,19 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_session
+from ..ml.explain import top_reasons
 from ..ml.features import FEATURE_DESCRIPTIONS
 from ..models import AnomalyScore, Customer, Merchant, ModelRun, Transaction
 from ..schemas import (
+    AlertOut,
+    AlertPage,
     AnomalyDetail,
+    Contribution,
     CategoryTotal,
     DatasetSummary,
     DateBounds,
     FeatureValue,
+    Reason,
     TransactionFacets,
     TransactionOut,
     TransactionPage,
@@ -183,7 +188,7 @@ def get_transaction_anomaly(transaction_id: str, session: Session = Depends(get_
     if txn is None:
         raise HTTPException(status_code=404, detail="transaction not found")
     row = session.execute(
-        select(AnomalyScore, ModelRun.threshold)
+        select(AnomalyScore, ModelRun.threshold, ModelRun.metrics)
         .join(ModelRun, ModelRun.run_id == AnomalyScore.run_id)
         .where(AnomalyScore.transaction_id == transaction_id)
     ).one_or_none()
@@ -193,7 +198,15 @@ def get_transaction_anomaly(transaction_id: str, session: Session = Depends(get_
         else:
             reason = "No anomaly model has been trained on this dataset yet."
         return AnomalyDetail(transaction_id=transaction_id, scored=False, reason=reason)
-    score, threshold = row
+    score, threshold, metrics = row
+    baseline = _baseline(metrics)
+    contributions = None
+    if score.contributions:
+        contributions = [
+            Contribution(name=k, description=FEATURE_DESCRIPTIONS.get(k, k), value=score.features.get(k, 0.0),
+                         typical=baseline["baseline"].get(k, 0.0) if baseline else 0.0, contribution=v)
+            for k, v in sorted(score.contributions.items(), key=lambda kv: kv[1], reverse=True)
+        ]
     return AnomalyDetail(
         transaction_id=transaction_id,
         scored=True,
@@ -207,7 +220,51 @@ def get_transaction_anomaly(transaction_id: str, session: Session = Depends(get_
             FeatureValue(name=k, value=v, description=FEATURE_DESCRIPTIONS.get(k, k))
             for k, v in score.features.items()
         ],
+        baseline_score=round(baseline["baseline_score"], 4) if baseline else None,
+        contributions=contributions,
     )
+
+
+def _baseline(metrics: dict | None) -> dict | None:
+    """The run's explanation reference point, if it computed explanations."""
+    exp = (metrics or {}).get("explanations")
+    return exp if exp and "baseline" in exp else None
+
+
+@router.get("/alerts", response_model=AlertPage)
+def list_alerts(
+    session: Session = Depends(get_session),
+    query: TransactionQuery = Depends(transaction_query),
+    limit: int = Query(25, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> AlertPage:
+    """Flagged transactions, highest score first, each with its top three reasons.
+
+    Accepts the explorer's filters (search, category, dates, ...); the
+    ``flagged`` and sort parameters are ignored because an alert queue is
+    always "flagged, most suspicious first".
+    """
+    where = [*query.where(), AnomalyScore.is_flagged.is_(True)]
+    total = session.scalar(_with_scores(func.count()).where(*where)) or 0
+    rows = session.execute(
+        _with_scores(Transaction, AnomalyScore)
+        .where(*where)
+        .order_by(AnomalyScore.score.desc(), Transaction.transaction_id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    metrics = session.scalar(select(ModelRun.metrics).where(ModelRun.is_active.is_(True)))
+    baseline = _baseline(metrics)
+    items = []
+    for txn, sc in rows:
+        reasons = [
+            Reason(name=n, description=FEATURE_DESCRIPTIONS.get(n, n), value=sc.features.get(n, 0.0), contribution=v)
+            for n, v in top_reasons(sc.contributions or {})
+        ]
+        base = _out(txn, sc.score, sc.is_flagged)
+        items.append(AlertOut(**base.model_dump(), percentile=sc.percentile, split=sc.split, reasons=reasons))
+    return AlertPage(total=total, limit=limit, offset=offset,
+                     baseline_score=round(baseline["baseline_score"], 4) if baseline else None, items=items)
 
 
 @router.get("/summary", response_model=DatasetSummary)

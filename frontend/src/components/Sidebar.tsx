@@ -1,16 +1,17 @@
 interface NavItem {
   id: string;
   label: string;
+  key: string; // function-key style shortcut label, as on a terminal keyboard
   href?: string;
   milestone?: number; // planned; not built yet
 }
 
 const NAV: NavItem[] = [
-  { id: "overview", label: "Overview", href: "#/" },
-  { id: "transactions", label: "Transactions", href: "#/transactions" },
-  { id: "analytics", label: "Analytics", milestone: 3 },
-  { id: "anomalies", label: "Anomalies", milestone: 4 },
-  { id: "intelligence", label: "Intelligence", milestone: 5 },
+  { id: "overview", label: "Overview", key: "F1", href: "#/" },
+  { id: "transactions", label: "Transactions", key: "F2", href: "#/transactions" },
+  { id: "alerts", label: "Alerts", key: "F3", href: "#/alerts" },
+  { id: "analytics", label: "Analytics", key: "F4", milestone: 5 },
+  { id: "intelligence", label: "Intelligence", key: "F5", milestone: 5 },
 ];
 
 export function Sidebar({ active }: { active: string }) {
@@ -18,7 +19,9 @@ export function Sidebar({ active }: { active: string }) {
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-mark" aria-hidden />
-        FinSight
+        <span>
+          FIN<span className="brand-accent">SIGHT</span>
+        </span>
       </div>
       <nav>
         <ul>
@@ -30,7 +33,8 @@ export function Sidebar({ active }: { active: string }) {
                   className={item.id === active ? "nav-item nav-item--active" : "nav-item"}
                   aria-current={item.id === active ? "page" : undefined}
                 >
-                  {item.label}
+                  <span className="nav-key">{item.key}</span>
+                  <span className="nav-label">{item.label}</span>
                 </a>
               ) : (
                 <span
@@ -38,7 +42,8 @@ export function Sidebar({ active }: { active: string }) {
                   aria-disabled
                   title={`Planned for milestone ${item.milestone}`}
                 >
-                  {item.label}
+                  <span className="nav-key">{item.key}</span>
+                  <span className="nav-label">{item.label}</span>
                   <span className="nav-tag">soon</span>
                 </span>
               )}
@@ -46,6 +51,9 @@ export function Sidebar({ active }: { active: string }) {
           ))}
         </ul>
       </nav>
+      <p className="sidebar-foot">
+        Synthetic data · <span className="mono">CAD</span>
+      </p>
     </aside>
   );
 }
