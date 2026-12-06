@@ -1,0 +1,74 @@
+"""Relational schema.
+
+Ground-truth anomaly labels live in their own table (``anomaly_labels``)
+instead of a column on ``transactions``. The detector reads ``transactions``
+only, which makes it hard to leak the answer into the model's features by
+accident; evaluation code joins the labels back in explicitly.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    customer_id: Mapped[str] = mapped_column(String(12), primary_key=True)
+    persona: Mapped[str] = mapped_column(String(32))
+    home_city: Mapped[str] = mapped_column(String(64))
+    home_region: Mapped[str] = mapped_column(String(8))
+    home_country: Mapped[str] = mapped_column(String(2))
+    annual_income: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    spend_multiplier: Mapped[Decimal] = mapped_column(Numeric(6, 3))
+    account_opened: Mapped[date] = mapped_column(Date)
+
+
+class Merchant(Base):
+    __tablename__ = "merchants"
+
+    merchant_id: Mapped[str] = mapped_column(String(12), primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    category: Mapped[str] = mapped_column(String(32), index=True)
+    city: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    country: Mapped[str] = mapped_column(String(2))
+    online_only: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+
+    transaction_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.customer_id"))
+    timestamp: Mapped[datetime] = mapped_column(DateTime)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    direction: Mapped[str] = mapped_column(String(6))  # debit | credit
+    currency: Mapped[str] = mapped_column(String(3))
+    merchant_id: Mapped[str] = mapped_column(ForeignKey("merchants.merchant_id"))
+    merchant_name: Mapped[str] = mapped_column(String(128))
+    category: Mapped[str] = mapped_column(String(32))
+    channel: Mapped[str] = mapped_column(String(16))
+    city: Mapped[str] = mapped_column(String(64))
+    country: Mapped[str] = mapped_column(String(2))
+
+    __table_args__ = (
+        Index("ix_transactions_customer_time", "customer_id", "timestamp"),
+        Index("ix_transactions_timestamp", "timestamp"),
+        Index("ix_transactions_category", "category"),
+    )
+
+
+class AnomalyLabel(Base):
+    __tablename__ = "anomaly_labels"
+
+    transaction_id: Mapped[str] = mapped_column(
+        ForeignKey("transactions.transaction_id", ondelete="CASCADE"), primary_key=True
+    )
+    anomaly_type: Mapped[str] = mapped_column(String(32))
+    anomaly_event_id: Mapped[str] = mapped_column(String(12), index=True)
