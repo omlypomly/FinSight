@@ -4,10 +4,17 @@
 // so a filtered view can be bookmarked or shared, and the browser's back
 // button undoes a filter change. Everything here is pure, so it is unit tested.
 
-export type SortField = "timestamp" | "amount" | "merchant_name" | "category" | "customer_id";
+export type SortField = "timestamp" | "amount" | "merchant_name" | "category" | "customer_id" | "anomaly_score";
 export type SortOrder = "asc" | "desc";
 
-export const SORT_FIELDS: SortField[] = ["timestamp", "amount", "merchant_name", "category", "customer_id"];
+export const SORT_FIELDS: SortField[] = [
+  "timestamp",
+  "amount",
+  "merchant_name",
+  "category",
+  "customer_id",
+  "anomaly_score",
+];
 export const PAGE_SIZES = [25, 50, 100, 200] as const;
 
 export interface ExplorerFilters {
@@ -23,6 +30,7 @@ export interface ExplorerFilters {
   to: string; // YYYY-MM-DD, inclusive
   minAmount: string;
   maxAmount: string;
+  flaggedOnly: boolean; // only transactions the anomaly model flagged
   sort: SortField;
   order: SortOrder;
   page: number; // 1-based
@@ -42,6 +50,7 @@ export const DEFAULT_FILTERS: ExplorerFilters = {
   to: "",
   minAmount: "",
   maxAmount: "",
+  flaggedOnly: false,
   sort: "timestamp",
   order: "desc",
   page: 1,
@@ -89,6 +98,7 @@ export function parseFilters(params: URLSearchParams): ExplorerFilters {
     const v = params.get(param) ?? "";
     if (/^[0-9.]{1,12}$/.test(v)) f[key] = v;
   }
+  f.flaggedOnly = params.get("flagged") === "1";
   const sort = params.get("sort") as SortField | null;
   if (sort && SORT_FIELDS.includes(sort)) f.sort = sort;
   const order = params.get("order");
@@ -115,6 +125,7 @@ export function serializeFilters(f: ExplorerFilters): URLSearchParams {
   if (f.to) p.set("to", f.to);
   if (f.minAmount) p.set("min", f.minAmount);
   if (f.maxAmount) p.set("max", f.maxAmount);
+  if (f.flaggedOnly) p.set("flagged", "1");
   if (f.sort !== DEFAULT_FILTERS.sort) p.set("sort", f.sort);
   if (f.order !== DEFAULT_FILTERS.order) p.set("order", f.order);
   if (f.page !== 1) p.set("page", String(f.page));
@@ -148,6 +159,7 @@ export function toApiFilterParams(f: ExplorerFilters): URLSearchParams {
   if (f.to) p.set("end", nextDay(f.to));
   if (f.minAmount) p.set("min_amount", f.minAmount);
   if (f.maxAmount) p.set("max_amount", f.maxAmount);
+  if (f.flaggedOnly) p.set("flagged", "true");
   p.set("sort", f.sort);
   p.set("order", f.order);
   return p;
@@ -165,6 +177,7 @@ export function toApiParams(f: ExplorerFilters): URLSearchParams {
 export function activeFilterCount(f: ExplorerFilters): number {
   return (
     (f.q.trim() ? 1 : 0) +
+    (f.flaggedOnly ? 1 : 0) +
     f.categories.length +
     [f.customerId, f.merchantId, f.direction, f.channel, f.country, f.from, f.to, f.minAmount, f.maxAmount].filter(
       Boolean,

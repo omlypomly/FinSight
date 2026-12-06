@@ -12,11 +12,14 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..models import Customer, Merchant, Transaction
+from ..ml.features import FEATURE_DESCRIPTIONS
+from ..models import AnomalyScore, Customer, Merchant, ModelRun, Transaction
 from ..schemas import (
+    AnomalyDetail,
     CategoryTotal,
     DatasetSummary,
     DateBounds,
+    FeatureValue,
     TransactionFacets,
     TransactionOut,
     TransactionPage,
@@ -33,7 +36,27 @@ def _money(value: object) -> Decimal:
 
 
 def _csv_value(value: object) -> object:
+    if value is None:
+        return ""
     return value.isoformat() if isinstance(value, datetime) else value
+
+
+def _with_scores(*columns):
+    """SELECT over transactions, LEFT JOINed to the model's scores.
+
+    A left join keeps credits and every row of a database with no trained
+    model yet; their score columns are NULL. When a query uses no score column,
+    PostgreSQL drops the join entirely, so plain counts cost nothing extra.
+    """
+    return select(*columns).select_from(Transaction).outerjoin(
+        AnomalyScore, AnomalyScore.transaction_id == Transaction.transaction_id
+    )
+
+
+def _out(txn: Transaction, score: float | None, flagged: bool | None) -> TransactionOut:
+    return TransactionOut.model_validate(txn).model_copy(
+        update={"anomaly_score": None if score is None else round(score, 4), "flagged": flagged}
+    )
 
 
 @router.get("/transactions", response_model=TransactionPage)
@@ -52,14 +75,18 @@ def list_transactions(
     """
     where = query.where()
     total, debits, credits = session.execute(
-        select(
+        _with_scores(
             func.count(),
             func.coalesce(func.sum(case((Transaction.direction == "debit", Transaction.amount))), 0),
             func.coalesce(func.sum(case((Transaction.direction == "credit", Transaction.amount))), 0),
         ).where(*where)
     ).one()
-    rows = session.scalars(
-        select(Transaction).where(*where).order_by(*query.order_by()).limit(limit).offset(offset)
+    rows = session.execute(
+        _with_scores(Transaction, AnomalyScore.score, AnomalyScore.is_flagged)
+        .where(*where)
+        .order_by(*query.order_by())
+        .limit(limit)
+        .offset(offset)
     ).all()
     return TransactionPage(
         total=total,
@@ -69,7 +96,7 @@ def list_transactions(
         order=query.order,
         debit_total=_money(debits),
         credit_total=_money(credits),
-        items=[TransactionOut.model_validate(r) for r in rows],
+        items=[_out(*r) for r in rows],
     )
 
 
@@ -107,9 +134,12 @@ def export_transactions(
     ``X-Truncated`` says whether the file was cut off at the limit.
     """
     where = query.where()
-    total = session.scalar(select(func.count()).select_from(Transaction).where(*where)) or 0
-    rows = session.scalars(
-        select(Transaction).where(*where).order_by(*query.order_by()).limit(EXPORT_LIMIT)
+    total = session.scalar(_with_scores(func.count()).where(*where)) or 0
+    rows = session.execute(
+        _with_scores(Transaction, AnomalyScore.score, AnomalyScore.is_flagged)
+        .where(*where)
+        .order_by(*query.order_by())
+        .limit(EXPORT_LIMIT)
     ).all()
 
     buf = io.StringIO()
@@ -117,7 +147,8 @@ def export_transactions(
     writer = csv.writer(buf)
     writer.writerow(fields)
     for r in rows:
-        writer.writerow([_csv_value(getattr(r, f)) for f in fields])
+        out = _out(*r)
+        writer.writerow([_csv_value(getattr(out, f)) for f in fields])
     return Response(
         content=buf.getvalue(),
         media_type="text/csv",
@@ -131,10 +162,52 @@ def export_transactions(
 
 @router.get("/transactions/{transaction_id}", response_model=TransactionOut)
 def get_transaction(transaction_id: str, session: Session = Depends(get_session)) -> TransactionOut:
+    row = session.execute(
+        _with_scores(Transaction, AnomalyScore.score, AnomalyScore.is_flagged).where(
+            Transaction.transaction_id == transaction_id
+        )
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="transaction not found")
+    return _out(*row)
+
+
+@router.get("/transactions/{transaction_id}/anomaly", response_model=AnomalyDetail)
+def get_transaction_anomaly(transaction_id: str, session: Session = Depends(get_session)) -> AnomalyDetail:
+    """The active model's score for one transaction and the feature values it used.
+
+    Returns ``scored: false`` with a reason for credits and when no model has
+    been trained, so the UI can say why instead of showing an error.
+    """
     txn = session.get(Transaction, transaction_id)
     if txn is None:
         raise HTTPException(status_code=404, detail="transaction not found")
-    return TransactionOut.model_validate(txn)
+    row = session.execute(
+        select(AnomalyScore, ModelRun.threshold)
+        .join(ModelRun, ModelRun.run_id == AnomalyScore.run_id)
+        .where(AnomalyScore.transaction_id == transaction_id)
+    ).one_or_none()
+    if row is None:
+        if txn.direction == "credit":
+            reason = "Credits (incoming money) are not scored."
+        else:
+            reason = "No anomaly model has been trained on this dataset yet."
+        return AnomalyDetail(transaction_id=transaction_id, scored=False, reason=reason)
+    score, threshold = row
+    return AnomalyDetail(
+        transaction_id=transaction_id,
+        scored=True,
+        run_id=score.run_id,
+        score=round(score.score, 4),
+        percentile=score.percentile,
+        flagged=score.is_flagged,
+        threshold=round(threshold, 4),
+        split=score.split,
+        features=[
+            FeatureValue(name=k, value=v, description=FEATURE_DESCRIPTIONS.get(k, k))
+            for k, v in score.features.items()
+        ],
+    )
 
 
 @router.get("/summary", response_model=DatasetSummary)

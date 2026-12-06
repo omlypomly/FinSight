@@ -35,6 +35,56 @@ export interface Transaction {
   channel: string;
   city: string;
   country: string;
+  // Model output, not ground truth. null for credits or before a model is trained.
+  anomaly_score: number | null;
+  flagged: boolean | null;
+}
+
+export interface FeatureValue {
+  name: string;
+  value: number;
+  description: string;
+}
+
+export interface AnomalyDetail {
+  transaction_id: string;
+  scored: boolean;
+  reason: string | null;
+  run_id: string | null;
+  score: number | null;
+  percentile: number | null;
+  flagged: boolean | null;
+  threshold: number | null;
+  split: "warmup" | "train" | "validation" | "test" | null;
+  features: FeatureValue[];
+}
+
+export interface ModelMetrics {
+  n: number;
+  positives: number;
+  pr_auc: number | null;
+  roc_auc: number | null;
+  flagged: number;
+  false_positives: number;
+  precision: number;
+  recall: number;
+  f1: number;
+}
+
+export interface ModelInfo {
+  run_id: string;
+  created_at: string;
+  model_type: string;
+  threshold: number;
+  params: Record<string, unknown>;
+  split: { train_start: string; validation_start: string; test_start: string };
+  features: { name: string; description: string }[];
+  scored_count: number;
+  flagged_count: number;
+  metrics: {
+    test: Record<"isolation_forest" | "rules_baseline" | "context_free_forest", ModelMetrics>;
+    validation: Record<"isolation_forest" | "rules_baseline" | "context_free_forest", ModelMetrics>;
+  };
 }
 
 export interface TransactionPage {
@@ -93,5 +143,8 @@ export const api = {
     getJson<TransactionPage>(`/api/transactions?${params}`, fetch, signal),
   transaction: (id: string, signal?: AbortSignal) =>
     getJson<Transaction>(`/api/transactions/${encodeURIComponent(id)}`, fetch, signal),
+  anomaly: (id: string, signal?: AbortSignal) =>
+    getJson<AnomalyDetail>(`/api/transactions/${encodeURIComponent(id)}/anomaly`, fetch, signal),
+  model: () => getJson<ModelInfo>("/api/model"),
   exportUrl: (params: URLSearchParams) => `/api/transactions/export.csv?${params}`,
 };

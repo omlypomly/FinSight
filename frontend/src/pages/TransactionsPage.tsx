@@ -96,7 +96,7 @@ export function TransactionsPage({ params, onParamsChange }: Props) {
     update(
       field === filters.sort
         ? { order: filters.order === "asc" ? "desc" : "asc" }
-        : { sort: field, order: field === "timestamp" || field === "amount" ? "desc" : "asc" },
+        : { sort: field, order: ["timestamp", "amount", "anomaly_score"].includes(field) ? "desc" : "asc" },
     );
 
   const closeDrawer = useCallback(() => setSelected(null), []);
@@ -119,7 +119,9 @@ export function TransactionsPage({ params, onParamsChange }: Props) {
           Export CSV
         </a>
       </header>
-      <p className="muted range">Search, filter and sort every synthetic transaction. Click a row for details.</p>
+      <p className="muted range">
+        Search, filter and sort every synthetic transaction. Risk is the anomaly model's score; click a row for details.
+      </p>
 
       <FilterBar filters={filters} facets={facets} onChange={update} />
 
@@ -243,6 +245,7 @@ interface Chip {
 function activeChips(f: ExplorerFilters): Chip[] {
   const chips: Chip[] = [];
   if (f.q.trim()) chips.push({ label: `“${f.q.trim()}”`, clear: { q: "" } });
+  if (f.flaggedOnly) chips.push({ label: "Flagged by model", clear: { flaggedOnly: false } });
   for (const c of f.categories)
     chips.push({ label: titleCase(c), clear: { categories: f.categories.filter((x) => x !== c) } });
   if (f.customerId) chips.push({ label: `Account ${f.customerId}`, clear: { customerId: "" } });

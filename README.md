@@ -1,10 +1,10 @@
 # FinSight
 
-FinSight is a full-stack fintech analytics platform. It generates a realistic synthetic card-transaction dataset, stores it in PostgreSQL, serves it through a FastAPI backend, and shows it in a React dashboard. Later milestones add a trained anomaly detection model with explanations for each flag.
+FinSight is a full-stack fintech analytics platform. It generates a realistic synthetic card-transaction dataset, stores it in PostgreSQL, serves it through a FastAPI backend, and shows it in a React dashboard. An Isolation Forest trained on per-customer behavioural features scores every purchase for anomalies, and is evaluated honestly against hidden ground-truth labels.
 
-![Transaction explorer](docs/images/explorer.png)
+![Anomaly assessment in the transaction explorer](docs/images/anomaly.png)
 
-> **Status: Milestone 2 of 5.** The synthetic data pipeline, overview dashboard and transaction explorer work end to end. **No machine-learning model exists yet.** The dataset includes labelled anomalies so a model can be evaluated properly once it is built.
+> **Status: Milestone 3.** The data pipeline, overview dashboard, transaction explorer and a trained, evaluated anomaly model work end to end. On held-out data the model reaches a PR-AUC of **0.90**, against **0.31** for a rule-based baseline. Those numbers are for synthetic, hand-designed fraud patterns; see [Limitations](#limitations). Per-transaction explanations ("why was this flagged?") are the next milestone.
 
 ## Features
 
@@ -15,9 +15,11 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 | FastAPI: health, dataset summary, filtered/paginated transactions | ✅ Done |
 | React overview dashboard (live data from the API) | ✅ Done |
 | Transaction explorer: search, filters, sorting, pagination, detail drawer, CSV export | ✅ Done |
-| Interactive analytics (Plotly) | ⏳ Milestone 3 |
-| ML anomaly detection, evaluation and explanations | ⏳ Milestone 4 |
-| Intelligence / reporting centre | ⏳ Milestone 5 |
+| Behavioural feature pipeline (15 causal, per-customer features) | ✅ Done |
+| Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
+| Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
+| Per-transaction explanations of each flag | ⏳ Milestone 4 |
+| Interactive analytics (Plotly) and intelligence / reporting centre | ⏳ Milestone 5 |
 
 ![Overview dashboard](docs/images/overview.png)
 
@@ -28,12 +30,12 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 │ React + TS (Vite)  │ ──────────▶ │ FastAPI + Pydantic  │ ──────▶ │ PostgreSQL   │
 │ frontend/          │   JSON      │ backend/app/        │         │ 16           │
 └────────────────────┘             └─────────────────────┘         └──────────────┘
-                                             ▲
-                                             │ loads
-                                  ┌─────────────────────────┐
-                                  │ Synthetic generator     │
-                                  │ backend/app/synthetic/  │──▶ CSV files
-                                  └─────────────────────────┘
+                                             ▲                            ▲    │
+                                             │ loads                      │    │ reads transactions
+                                  ┌─────────────────────────┐   scores   ┌┴────▼──────────────┐
+                                  │ Synthetic generator     │            │ Anomaly pipeline   │
+                                  │ backend/app/synthetic/  │──▶ CSV     │ backend/app/ml/    │──▶ model file,
+                                  └─────────────────────────┘            └────────────────────┘    evaluation report
 ```
 
 ```
@@ -42,26 +44,38 @@ backend/
     main.py              FastAPI app factory, CORS, routers
     config.py            settings from environment variables
     db.py                SQLAlchemy engine, session dependency
-    models.py            tables: customers, merchants, transactions, anomaly_labels
+    models.py            tables: customers, merchants, transactions, anomaly_labels,
+                         model_runs, anomaly_scores
     schemas.py           Pydantic response models
     api/
       health.py          liveness and database check
       filters.py         shared filter/sort parameters and validation
-      transactions.py    list, facets, export, detail and summary endpoints
+      transactions.py    list, facets, export, detail, anomaly detail and summary endpoints
+      model.py           active model, settings and evaluation summary
+    ml/
+      features.py        causal per-customer behavioural features
+      evaluate.py        time-based split, PR-AUC/precision/recall, per-type and per-event recall
+      baseline.py        rule-based baseline
+      model.py           Isolation Forest wrapper (fit, score, percentile, save/load)
+      train.py           selection, threshold, evaluation and scoring in one pipeline
+      store.py           read training data, write runs and scores
+      report.py          Markdown evaluation report
+      cli.py             command-line entry point
     synthetic/
       catalog.py         personas, categories, cities, fictional merchants
       generator.py       normal behaviour + budget calibration
       anomalies.py       labelled anomaly injection
       io.py              CSV export and database loading
       cli.py             command-line entry point
-  tests/                 pytest suite (generator, IO, API)
+  tests/                 pytest suite (generator, IO, API, ML pipeline)
 frontend/
   src/
     pages/               Overview and Transactions pages
-    components/          filter bar, table, pagination, detail drawer, cards
-    lib/                 typed API client, filter/URL state, hash router, formatting
+    components/          filter bar, table, pagination, detail drawer, anomaly panel, model card
+    lib/                 typed API client, filter/URL state, hash router, formatting, feature wording
 docker-compose.yml       local PostgreSQL
-.github/workflows/ci.yml backend tests, Postgres load, frontend tests and build
+docs/model-evaluation.md generated evaluation report for the current model
+.github/workflows/ci.yml backend tests, Postgres load and training, frontend tests and build
 ```
 
 ## Getting started
@@ -78,6 +92,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements-dev.txt
 cp .env.example .env    # defaults already match docker compose
 python -m app.synthetic.cli --load-db --csv ../data/synthetic
+python -m app.ml.cli --report ../docs/model-evaluation.md   # train, evaluate, store scores (~30 s)
 uvicorn app.main:app --reload    # http://localhost:8000/docs
 
 # 3. Frontend (new terminal)
@@ -96,17 +111,17 @@ python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30
     --seed 7 --anomaly-rate 0.01 --csv ../data/synthetic --load-db
 ```
 
-`--load-db` drops and recreates the FinSight tables, so running it twice does not duplicate data. With the defaults (500 customers, Jan to Jun 2026, seed 42) you get about 119,000 transactions, 1% of them labelled anomalous.
+`--load-db` drops and recreates the FinSight tables (scores included), so running it twice does not duplicate data. Run `python -m app.ml.cli` again afterwards to score the new dataset. With the defaults (500 customers, Jan to Jun 2026, seed 42) you get about 119,000 transactions, 1% of them labelled anomalous.
 
 ### Tests
 
 ```bash
-cd backend && pytest          # 77 tests: generator realism, anomalies, IO, CLI, API, explorer
-cd frontend && npm test       # 26 tests: filter/URL state, routing, formatting, API client
+cd backend && pytest          # 104 tests: generator, IO, CLI, API, explorer, ML pipeline
+cd frontend && npm test       # 32 tests: filter/URL state, routing, formatting, API client, feature wording
 cd frontend && npm run build  # type check + production build
 ```
 
-The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service.
+The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service and trains the model on it.
 
 ## API
 
@@ -118,6 +133,8 @@ The backend tests use in-memory SQLite so they run without a database server. CI
 | GET | `/api/transactions/facets` | Values for the filter controls: categories, channels, countries, date and amount bounds |
 | GET | `/api/transactions/export.csv` | Same filters and sort as the list, as a CSV download (up to 50,000 rows) |
 | GET | `/api/transactions/{id}` | One transaction, 404 if missing |
+| GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold and feature values for one transaction (`scored: false` with a reason for credits or before training) |
+| GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
 
 Interactive docs are at `http://localhost:8000/docs`.
 
@@ -133,10 +150,11 @@ Interactive docs are at `http://localhost:8000/docs`.
 | `country` | Two-letter code |
 | `start`, `end` | Timestamp range, start inclusive and end exclusive |
 | `min_amount`, `max_amount` | Amount range, inclusive |
-| `sort`, `order` | `timestamp` (default), `amount`, `merchant_name`, `category` or `customer_id`; `asc` or `desc` (default) |
+| `flagged` | `true`: only transactions the model flagged; `false`: scored and not flagged |
+| `sort`, `order` | `timestamp` (default), `amount`, `merchant_name`, `category`, `customer_id` or `anomaly_score`; `asc` or `desc` (default). Unscored rows sort last |
 | `limit`, `offset` | Page size (1 to 500, default 50) and start row (list only) |
 
-Invalid combinations (end before start, max below min, an unknown sort field) return `422` with a message.
+Every transaction in a list, detail or export also carries `anomaly_score` and `flagged` (both `null` for credits). Invalid combinations (end before start, max below min, an unknown sort field) return `422` with a message.
 
 ## Transaction explorer
 
@@ -148,8 +166,10 @@ The **Transactions** page (`#/transactions`) is built for working through a larg
 - Click or press Enter on a row for a detail drawer, with one-click drill-downs to everything for that account or merchant.
 - **Export CSV** downloads exactly what is filtered.
 - Filters live in the URL (`#/transactions?category=travel&sort=amount`), so views can be bookmarked and shared, and the back button undoes a filter change.
+- A **Risk** column shows the model's score; flagged rows get a red edge. **Flagged only** (or the overview's "Review flagged" button) lists just the alerts, highest score first.
+- The drawer's **Anomaly assessment** panel shows the score against the alert threshold, how it ranks among training purchases, and the feature values the model saw, translated back into plain language ("24× usual", "first purchase in this country").
 
-The drawer has a clearly marked placeholder for the anomaly score. It says "not scored yet" until the Milestone 4 model exists.
+![Transaction explorer](docs/images/explorer.png)
 
 ### Design decisions
 
@@ -191,17 +211,92 @@ About 1% of transactions are injected anomalies, grouped into events. Each event
 | `unusual_hour` | A high-value online purchase at an unfamiliar merchant between 01:00 and 05:00 |
 | `account_takeover` | 2 to 5 round-number charges at money-service merchants (gift cards, crypto, transfers) in quick succession |
 
-**Why labels live in a separate table.** The `transactions` table holds only features. Labels go in `anomaly_labels`, which the API never exposes. The detector will read `transactions` only, and evaluation code will join the labels back in. That makes label leakage, where a model accidentally sees the answer, much harder to cause by mistake.
+**Why labels live in a separate table.** The `transactions` table holds only features. Labels go in `anomaly_labels`, which the API never exposes. The detector reads `transactions` only, and evaluation code joins the labels back in. That makes label leakage, where a model accidentally sees the answer, much harder to cause by mistake.
 
-**Why inject labelled anomalies at all?** The planned detector is unsupervised (it learns what "normal" looks like). Without ground truth there would be no honest way to report precision, recall or which anomaly types it misses. The labels make real evaluation possible in Milestone 4.
+**Why inject labelled anomalies at all?** The planned detector is unsupervised (it learns what "normal" looks like). Without ground truth there would be no honest way to report precision, recall or which anomaly types it misses. The labels make the evaluation below possible.
+
+## Anomaly detection
+
+Run `python -m app.ml.cli` to train. It reads the transactions from the database, builds features, fits and selects the model, evaluates it, saves the fitted model to `backend/artifacts/`, and writes a score for every debit to `anomaly_scores`. With `--report PATH` it also writes a Markdown report; the one for the default dataset is [docs/model-evaluation.md](docs/model-evaluation.md).
+
+### 1. Features: compare each purchase with the customer's own past
+
+"$900" is not unusual in general. It is routine for one customer's rent and wildly out of character for another's coffee. So every feature compares a purchase with **that customer's own earlier history** (15 features in total, all listed in the report):
+
+| Group | Features |
+| --- | --- |
+| Amount | log amount; amount vs. the customer's typical amount in this category, and overall (log ratio to a geometric mean) |
+| Habit | how rarely they buy at this time of day, how rarely in this category |
+| Novelty | first purchase at this merchant; first purchase in this country; abroad; online; round amount |
+| Velocity | purchases in the last hour and last 24 hours; at this same merchant in the last hour; minutes since the previous purchase |
+| Travel | `1 / (1 + hours)` since an in-store purchase in a *different* country (high means physically implausible) |
+
+**Every feature is causal**: a purchase at time *t* only sees that customer's purchases before *t*. That matches how a real system scores a payment as it happens, and it prevents leakage from the future. A test adds a later transaction and checks that no earlier feature changes. That test caught a real leak during development: category rarity was smoothed by "the number of categories in the dataset", which a future purchase could change. Features are computed with vectorised pandas/NumPy (about 0.3 s for 113k purchases); per-customer time windows use one `searchsorted` over an offset number line instead of a Python loop.
+
+### 2. Model: Isolation Forest
+
+An Isolation Forest builds random trees that split the data on a random feature at a random cut point until every row is alone in a leaf. Unusual rows are **easy to isolate**: a $4,000 purchase at a new merchant at 3 AM is separated in a few cuts, a $6 morning coffee needs many. The anomaly score comes from the average path length.
+
+It suits this problem because it is **unsupervised**. Real fraud labels arrive late (chargebacks take weeks) and are incomplete, so the forest learns only what normal looks like, and the labels are used only to evaluate it. A test checks this: refitting the forest with the labels removed gives exactly the same scores. It also needs no feature scaling (it splits one feature at a time) and trains in about a second.
+
+### 3. Evaluation: a chronological split
+
+A random split would tune the model on March and test it on February, which is the future predicting the past. The split is by time instead:
+
+| Split | Dates (default data) | Purpose |
+| --- | --- | --- |
+| Warm-up | Jan 1 to 14 | Customers have almost no history yet. Scored but not trained on |
+| Train | Jan 15 to Mar 31 | Fit the forest. No labels used |
+| Validation | April | The only place labels are used: pick settings (`max_samples`, `max_features`) and the alert threshold (best F1) |
+| Test | May and June | Touched once, for the final numbers |
+
+The headline metric is **PR-AUC** (average precision). With 1% anomalies, ROC-AUC looks excellent for almost any model because it rewards ranking the 99% normal purchases correctly; even the rule baseline gets 0.76. PR-AUC measures the quality of the alert queue an analyst would actually work through. A random ranking scores 0.009.
+
+### 4. Results (test set, May and June)
+
+| Model | PR-AUC | Precision | Recall | Alerts | False alarms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Isolation Forest, behavioural features** | **0.899** | **92.5%** | 79.1% | 306 | 23 |
+| Isolation Forest, context-free features only | 0.350 | 27.0% | 57.3% | 758 | 553 |
+| Rule-based baseline (4 hand-written rules) | 0.311 | 29.9% | 59.5% | 712 | 499 |
+
+Refitting with 5 random seeds gives 0.897 ± 0.005, so the result is not a lucky seed. The forest raised at least one alert for 106 of 132 anomaly events (80%).
+
+**What the comparison shows.** The context-free forest sees only the raw purchase (amount, online, abroad, round number). It is the same algorithm, and it is barely better than the rules. Almost all of the gain comes from the **behavioural features**, which is the main finding: *who* is spending matters more than *what* the purchase looks like.
+
+**Where it fails** (per-type recall, forest vs. rules):
+
+| Type | Forest | Rules |
+| --- | ---: | ---: |
+| `impossible_travel` | 100% | 100% |
+| `account_takeover` | 87% | 31% |
+| `card_testing` | 80% | 58% |
+| `unusual_hour` | 74% | 91% |
+| `amount_spike` | **29%** | **93%** |
+
+The forest misses most **amount spikes**, which a one-line rule catches. A purchase that is 30× the customer's usual amount but ordinary in every other way is extreme on *one* feature only, and an Isolation Forest averages over random splits on all 15 features, so a single-feature outlier gets a modest score. Some spikes also land in a category where the customer has one or two past purchases, so "typical" is poorly estimated. Simply OR-ing in the amount rule raises recall to 86% but drops precision from 92% to 42%, so it is not a free fix. Better options are listed in the roadmap.
+
+**False alarms** are mostly **travel** (12 of 23): real trips abroad look like the start of impossible travel. The generator includes legitimate trips and large purchases on purpose so a model can't score well by flagging "anything foreign" or "anything big".
+
+### ML design decisions
+
+- **Scores, not labels, in the API.** `anomaly_scores` holds model output only, in its own table. The list, detail and export responses gain `anomaly_score` and `flagged`; tests still check that no label column or anomaly type name appears anywhere in a response.
+- **Every run is kept.** `model_runs` stores each run's settings, split, threshold and metrics. Only the active run has scores, so the explorer never mixes two models.
+- **Feature values are stored with each score**, so the detail panel can show what the model saw without recomputing a customer's whole history. The panel highlights values far from the customer's history using a simple display rule, and says so: it is not yet an explanation of the score.
+- **One new dependency**, scikit-learn (which brings joblib for saving the model).
 
 ## Limitations
 
-- The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time.
+- The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time. **A PR-AUC of 0.90 here would not carry over to real data.** It shows that the pipeline, features and evaluation work, not that this is a production fraud model.
+- The features were designed by someone who knew which patterns were injected. That is a form of optimistic bias that a real team would not get; it is why the context-free comparison and the per-type failures matter more than the headline number.
+- The alert threshold maximises F1 on April. A bank would instead set it from analyst capacity (for example, 50 alerts a day) and the cost of a missed fraud versus a false alarm.
+- The model is trained once on a fixed window. Spending drifts (holidays, new merchants), so production would retrain on a schedule and monitor the score distribution.
+- Scores are computed in a batch for the stored dataset. There is no endpoint that scores a new payment in real time, although the causal features would allow one.
+- The model file is saved with joblib (pickle). Only load model files you created yourself.
 - All amounts are in CAD, including foreign purchases (treated as already converted). Timestamps are naive local times with no time zones.
 - Customers are independent: there are no shared cards, households or fraud rings.
 - Loading uses pandas `to_sql` (about 30 seconds for the default dataset). PostgreSQL `COPY` would be much faster for larger datasets.
-- Tables are created with SQLAlchemy `create_all`. Schema changes after this milestone should move to Alembic migrations.
+- Tables are created with SQLAlchemy `create_all`. The ML tables were added the same way; further schema changes should move to Alembic migrations.
 - Search is substring matching, not fuzzy or full-text search, so a typo such as "cofee" finds nothing. Searches of one or two characters can't use the trigram index and take about 100 ms.
 - CSV export is capped at 50,000 rows and built in memory. The `X-Truncated` header says when the cap was hit.
 - There is no authentication. Anyone who can reach the API can read every synthetic transaction.
@@ -210,6 +305,6 @@ About 1% of transactions are injected anomalies, grouped into events. Each event
 
 1. ✅ Project skeleton and synthetic dataset
 2. ✅ Transaction explorer: search, filters, sorting, customer and merchant drill-down, CSV export
-3. Analytics: Plotly charts for trends, category mix and merchant concentration
-4. Anomaly detection: feature engineering, Isolation Forest (plus baselines), evaluation against labels, per-transaction explanations
-5. Intelligence centre: generated reports, alerts and model monitoring
+3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer
+4. Explanations: the top reasons behind each score (for example, per-feature contributions), an Anomalies review page, and a fix for missed amount spikes (per-feature robust z-scores combined with the forest, or a per-category model)
+5. Analytics and intelligence centre: Plotly charts, generated reports, model monitoring, and a feedback loop where marking an alert "not fraud" is used to improve the model

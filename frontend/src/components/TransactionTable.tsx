@@ -1,3 +1,4 @@
+import { scoreBarWidth } from "../lib/anomaly";
 import type { Transaction } from "../lib/api";
 import type { SortField, SortOrder } from "../lib/filters";
 import { formatMoney, splitTimestamp, titleCase } from "../lib/format";
@@ -26,7 +27,21 @@ const COLUMNS: Column[] = [
   { label: "Channel" },
   { label: "Location" },
   { label: "Amount", sort: "amount", className: "col-amount" },
+  { label: "Risk", sort: "anomaly_score", className: "col-risk" },
 ];
+
+function RiskCell({ row }: { row: Transaction }) {
+  if (row.anomaly_score === null) return <span className="muted">—</span>;
+  return (
+    <span className={row.flagged ? "risk risk--flagged" : "risk"} title={`Anomaly score ${row.anomaly_score.toFixed(3)}`}>
+      <span className="risk-bar" aria-hidden>
+        <span style={{ width: `${scoreBarWidth(row.anomaly_score)}%` }} />
+      </span>
+      <span className="risk-value">{row.anomaly_score.toFixed(2)}</span>
+      {row.flagged && <span className="sr-only">, flagged</span>}
+    </span>
+  );
+}
 
 export function TransactionTable({ rows, sort, order, loading, selectedId, onSort, onSelect }: Props) {
   return (
@@ -70,7 +85,13 @@ export function TransactionTable({ rows, sort, order, loading, selectedId, onSor
               <tr
                 key={r.transaction_id}
                 tabIndex={0}
-                className={r.transaction_id === selectedId ? "row row--selected" : "row"}
+                className={[
+                  "row",
+                  r.transaction_id === selectedId && "row--selected",
+                  r.flagged && "row--flagged",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 onClick={() => onSelect(r)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -78,7 +99,7 @@ export function TransactionTable({ rows, sort, order, loading, selectedId, onSor
                     onSelect(r);
                   }
                 }}
-                aria-label={`${r.merchant_name}, ${formatMoney(r.amount)}, ${date}`}
+                aria-label={`${r.merchant_name}, ${formatMoney(r.amount)}, ${date}${r.flagged ? ", flagged" : ""}`}
               >
                 <td className="col-date">
                   <span>{date}</span>
@@ -97,6 +118,9 @@ export function TransactionTable({ rows, sort, order, loading, selectedId, onSor
                 <td className={credit ? "col-amount amount--credit" : "col-amount"}>
                   {credit ? "+" : ""}
                   {formatMoney(r.amount)}
+                </td>
+                <td className="col-risk">
+                  <RiskCell row={r} />
                 </td>
               </tr>
             );

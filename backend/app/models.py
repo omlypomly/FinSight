@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, String
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -86,3 +86,44 @@ class AnomalyLabel(Base):
     )
     anomaly_type: Mapped[str] = mapped_column(String(32))
     anomaly_event_id: Mapped[str] = mapped_column(String(12), index=True)
+
+
+class ModelRun(Base):
+    """One trained anomaly model: its settings, split and evaluation results.
+
+    Keeping every run (instead of overwriting one row) gives an audit trail:
+    the scores in ``anomaly_scores`` always point at the exact model and
+    threshold that produced them.
+    """
+
+    __tablename__ = "model_runs"
+
+    run_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    model_type: Mapped[str] = mapped_column(String(32))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    threshold: Mapped[float] = mapped_column(Float)
+    params: Mapped[dict] = mapped_column(JSON)
+    feature_columns: Mapped[list] = mapped_column(JSON)
+    split: Mapped[dict] = mapped_column(JSON)
+    metrics: Mapped[dict] = mapped_column(JSON)
+
+
+class AnomalyScore(Base):
+    """The model's output for one debit. Holds no ground-truth labels.
+
+    ``features`` keeps the model inputs for this row so the API can show what
+    the model saw without recomputing a customer's whole history.
+    """
+
+    __tablename__ = "anomaly_scores"
+
+    transaction_id: Mapped[str] = mapped_column(
+        ForeignKey("transactions.transaction_id", ondelete="CASCADE"), primary_key=True
+    )
+    run_id: Mapped[str] = mapped_column(ForeignKey("model_runs.run_id", ondelete="CASCADE"), index=True)
+    score: Mapped[float] = mapped_column(Float, index=True)
+    percentile: Mapped[float] = mapped_column(Float)
+    is_flagged: Mapped[bool] = mapped_column(Boolean, index=True)
+    split: Mapped[str] = mapped_column(String(12))  # warmup | train | validation | test
+    features: Mapped[dict] = mapped_column(JSON)

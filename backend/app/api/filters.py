@@ -14,12 +14,12 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import HTTPException, Query
-from sqlalchemy import ColumnElement, or_
+from sqlalchemy import ColumnElement, nulls_last, or_
 from sqlalchemy.sql.elements import UnaryExpression
 
-from ..models import Transaction
+from ..models import AnomalyScore, Transaction
 
-SortField = Literal["timestamp", "amount", "merchant_name", "category", "customer_id"]
+SortField = Literal["timestamp", "amount", "merchant_name", "category", "customer_id", "anomaly_score"]
 SortOrder = Literal["asc", "desc"]
 Channel = Literal["online", "in_store", "pre_authorized", "transfer"]
 
@@ -29,6 +29,7 @@ _SORT_COLUMNS = {
     "merchant_name": Transaction.merchant_name,
     "category": Transaction.category,
     "customer_id": Transaction.customer_id,
+    "anomaly_score": AnomalyScore.score,
 }
 
 # Columns that free-text search looks in. Kept small on purpose: each one adds
@@ -60,6 +61,7 @@ class TransactionQuery:
     end: datetime | None
     min_amount: Decimal | None
     max_amount: Decimal | None
+    flagged: bool | None
     sort: SortField
     order: SortOrder
 
@@ -89,15 +91,22 @@ class TransactionQuery:
             clauses.append(Transaction.amount >= self.min_amount)
         if self.max_amount is not None:
             clauses.append(Transaction.amount <= self.max_amount)
+        if self.flagged is True:
+            clauses.append(AnomalyScore.is_flagged.is_(True))
+        elif self.flagged is False:
+            # "Not flagged" means scored and below the threshold; unscored rows
+            # (credits) are neither.
+            clauses.append(AnomalyScore.is_flagged.is_(False))
         return clauses
 
     def order_by(self) -> list[UnaryExpression]:
         """Sort clauses. transaction_id is a tiebreaker so paging is stable:
-        without it, rows with equal amounts could swap between pages."""
+        without it, rows with equal amounts could swap between pages.
+        Unscored rows (credits) sort last in both directions."""
         col = _SORT_COLUMNS[self.sort]
         if self.order == "asc":
-            return [col.asc(), Transaction.transaction_id.asc()]
-        return [col.desc(), Transaction.transaction_id.desc()]
+            return [nulls_last(col.asc()), Transaction.transaction_id.asc()]
+        return [nulls_last(col.desc()), Transaction.transaction_id.desc()]
 
 
 def transaction_query(
@@ -118,6 +127,7 @@ def transaction_query(
     end: datetime | None = Query(None, description="Exclusive upper bound on timestamp"),
     min_amount: Decimal | None = Query(None, ge=0),
     max_amount: Decimal | None = Query(None, ge=0),
+    flagged: bool | None = Query(None, description="true: only model-flagged; false: scored and not flagged"),
     sort: SortField = "timestamp",
     order: SortOrder = "desc",
 ) -> TransactionQuery:
@@ -140,6 +150,7 @@ def transaction_query(
         end=end,
         min_amount=min_amount,
         max_amount=max_amount,
+        flagged=flagged,
         sort=sort,
         order=order,
     )

@@ -35,6 +35,10 @@ jobs:
         run: python -m app.synthetic.cli --customers 50 --load-db
         env:
           DATABASE_URL: postgresql+psycopg://finsight:finsight@localhost:5432/finsight
+      - name: Train the anomaly model and store scores in PostgreSQL
+        run: python -m app.ml.cli --trees 50
+        env:
+          DATABASE_URL: postgresql+psycopg://finsight:finsight@localhost:5432/finsight
 
   frontend:
     runs-on: ubuntu-latest

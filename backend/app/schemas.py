@@ -28,6 +28,9 @@ class TransactionOut(BaseModel):
     channel: str
     city: str
     country: str
+    # Model output (not ground truth). None for credits, or before a model is trained.
+    anomaly_score: float | None = None
+    flagged: bool | None = None
 
 
 class TransactionPage(BaseModel):
@@ -78,3 +81,46 @@ class DatasetSummary(BaseModel):
     total_debits: Decimal
     total_credits: Decimal
     by_category: list[CategoryTotal]
+
+
+class FeatureInfo(BaseModel):
+    name: str
+    description: str
+
+
+class FeatureValue(FeatureInfo):
+    value: float
+
+
+class AnomalyDetail(BaseModel):
+    """What the active model said about one transaction, and what it saw."""
+
+    transaction_id: str
+    scored: bool
+    reason: str | None = None  # why there is no score, when scored is false
+    run_id: str | None = None
+    score: float | None = None
+    percentile: float | None = None
+    flagged: bool | None = None
+    threshold: float | None = None
+    split: str | None = None
+    features: list[FeatureValue] = []
+
+
+class ModelInfo(BaseModel):
+    """The active model: settings, data split and evaluation summary.
+
+    Metrics are aggregates over the validation and test periods. Per-transaction
+    ground-truth labels are never returned.
+    """
+
+    run_id: str
+    created_at: datetime
+    model_type: str
+    threshold: float
+    params: dict
+    split: dict
+    features: list[FeatureInfo]
+    scored_count: int
+    flagged_count: int
+    metrics: dict
