@@ -61,6 +61,7 @@ backend/
       store.py           read training data, write runs and scores
       report.py          Markdown evaluation report
       ieee_cis.py        external validation on the IEEE-CIS fraud dataset (local data only)
+      ieee_supervised.py supervised fraud model on IEEE-CIS, with the Isolation Forest as an input
       cli.py             command-line entry point
     synthetic/
       catalog.py         personas, categories, cities, fictional merchants
@@ -77,6 +78,7 @@ frontend/
 docker-compose.yml       local PostgreSQL
 docs/model-evaluation.md generated evaluation report for the current model
 docs/ieee-cis-validation.md      generated report for the IEEE-CIS external validation
+docs/ieee-cis-supervised.md      generated report for the supervised IEEE-CIS model
 docs/external-validation.md      what the IEEE-CIS results mean, and their caveats
 .github/workflows/ci.yml backend tests, Postgres load and training, frontend tests and build
 ```
@@ -295,6 +297,17 @@ Synthetic anomalies we designed ourselves can't tell us how the model does on re
 
 **The 0.90 from synthetic data does not carry over.** On real fraud the forest is about 1.8× better than random and beats the rules, but the behavioural features that made the difference on synthetic data do *not* help here: the context-free forest is better. Most pseudo-customers have one or two transactions, so there is little history to compare with, and IEEE-CIS fraud looks more like "an unusual purchase" than "unusual for this person". Even a supervised model that sees the labels only reaches 0.12 with these features, so the limit is mostly the features, not the algorithm. The full reasoning and caveats are in [docs/external-validation.md](docs/external-validation.md), and all numbers in [docs/ieee-cis-validation.md](docs/ieee-cis-validation.md).
 
+**A supervised model on the same data reaches 0.51.** `app/ml/ieee_supervised.py` adds what the forest was missing: an account id rebuilt the way top Kaggle teams did it (`card1` + `addr1` + the day the card was first used, from `D1`), features describing each account's earlier purchases, Vesta's anonymised `C`, `D`, `M` and `V` columns, and labels. It is a scikit-learn `HistGradientBoostingClassifier` (no new dependency), with FinSight's behavioural features and the Isolation Forest score as extra inputs. Same chronological split; fitted on train, rounds and threshold chosen on validation, test scored once.
+
+| Test period, same alert budget (4,272 alerts, ~70 a day) | PR-AUC | Precision | Recall |
+| --- | ---: | ---: | ---: |
+| **Supervised model** (threshold: 70% precision on validation) | **0.509** | **60.8%** | **43.7%** |
+| Isolation Forest | 0.066 | 5.7% | 4.1% |
+| Rule-based baseline | 0.034 | 3.6% | 2.6% |
+| Random ranking | 0.034 | 3.4% | 2.5% |
+
+It does about as well on brand-new accounts (PR-AUC 0.51) as on accounts seen before (0.57), so it is not just recognising known fraudsters; a blocklist of accounts with fraud in training catches only 13.7% of test fraud. The ablation is the honest part: Vesta's columns carry most of the signal (−0.11 PR-AUC without them), while the account-history features add almost nothing (−0.004) and **the Isolation Forest score and FinSight's behavioural features add nothing measurable** (removing them changes PR-AUC by +0.005). Details in [docs/external-validation.md](docs/external-validation.md#supervised-model) and [docs/ieee-cis-supervised.md](docs/ieee-cis-supervised.md).
+
 To reproduce, download the data from Kaggle yourself (you must accept the competition rules, which forbid redistributing it, so it is not in this repository and is gitignored), then run:
 
 ```bash
@@ -302,7 +315,11 @@ cd backend
 python -m app.ml.ieee_cis --data ~/Downloads/ieee-fraud-detection.zip --report ../docs/ieee-cis-validation.md   # ~2.5 min
 ```
 
-`--data` also accepts the unzipped folder or `train_transaction.csv`; `--nrows 100000` makes a quick run. Nothing is written to the database.
+```bash
+python -m app.ml.ieee_supervised --data ~/Downloads/ieee-fraud-detection.zip --report ../docs/ieee-cis-supervised.md   # ~15 min on 4 cores
+```
+
+`--data` also accepts the unzipped folder or `train_transaction.csv`; `--nrows 100000` makes a quick run, and `--no-ablations` skips the per-group refits (about 3 times faster). `--precision 0.8` sets a different precision target for the alert threshold. Nothing is written to the database.
 
 ### ML design decisions
 
@@ -313,9 +330,10 @@ python -m app.ml.ieee_cis --data ~/Downloads/ieee-fraud-detection.zip --report .
 
 ## Limitations
 
-- The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time. **A PR-AUC of 0.90 here does not carry over to real data:** on the IEEE-CIS fraud dataset the same pipeline scores 0.06 (random: 0.034). It shows that the pipeline, features and evaluation work, not that this is a production fraud model.
+- The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time. **A PR-AUC of 0.90 here does not carry over to real data:** on the IEEE-CIS fraud dataset the same pipeline scores 0.06 (random: 0.034), and a supervised model that uses Vesta's own columns and labels reaches 0.51. It shows that the pipeline, features and evaluation work, not that this is a production fraud model.
 - The features were designed by someone who knew which patterns were injected. That is a form of optimistic bias that a real team would not get; it is why the context-free comparison and the per-type failures matter more than the headline number.
 - The alert threshold maximises F1 on April. A bank would instead set it from analyst capacity (for example, 50 alerts a day) and the cost of a missed fraud versus a false alarm.
+- The supervised IEEE-CIS model is an offline experiment: it is not in the API or the explorer, because its best inputs (Vesta's anonymised columns) have no equivalent in FinSight's synthetic schema. It also needs labels, which in a real bank arrive weeks late through chargebacks.
 - The model is trained once on a fixed window. Spending drifts (holidays, new merchants), so production would retrain on a schedule and monitor the score distribution.
 - Scores are computed in a batch for the stored dataset. There is no endpoint that scores a new payment in real time, although the causal features would allow one.
 - The model file is saved with joblib (pickle). Only load model files you created yourself.
@@ -331,6 +349,6 @@ python -m app.ml.ieee_cis --data ~/Downloads/ieee-fraud-detection.zip --report .
 
 1. ✅ Project skeleton and synthetic dataset
 2. ✅ Transaction explorer: search, filters, sorting, customer and merchant drill-down, CSV export
-3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer, external validation on IEEE-CIS real fraud labels
+3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer, external validation on IEEE-CIS real fraud labels, and a supervised model on IEEE-CIS (PR-AUC 0.51) with the forest as an input
 4. Explanations: the top reasons behind each score (for example, per-feature contributions), an Anomalies review page, and a fix for missed amount spikes (per-feature robust z-scores combined with the forest, or a per-category model)
 5. Analytics and intelligence centre: Plotly charts, generated reports, model monitoring, and a feedback loop where marking an alert "not fraud" is used to improve the model

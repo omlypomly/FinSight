@@ -97,8 +97,20 @@ def _open_csv(path: Path):
     return path
 
 
-def load_transactions(path: str | Path, nrows: int | None = None) -> pd.DataFrame:
-    """Read the labelled IEEE-CIS transactions (only the columns we use)."""
+def _is_vesta_numeric(column: str) -> bool:
+    """C1..C14, D1..D15 and V1..V339: Vesta's anonymised numeric signals."""
+    return column[:1] in ("C", "D", "V") and column[1:].isdigit()
+
+
+def load_transactions(path: str | Path, nrows: int | None = None,
+                      columns: tuple[str, ...] | None = USE_COLUMNS) -> pd.DataFrame:
+    """Read the labelled IEEE-CIS transactions.
+
+    ``columns`` defaults to the few the Isolation Forest mapping needs. Pass
+    ``None`` to read every column (the supervised model uses the anonymised
+    C/D/M/V columns too); those numeric columns are read as float32, which
+    halves memory for the 394-column file (about 1 GB instead of 2 GB).
+    """
     src = _open_csv(Path(path).expanduser())
     try:
         header = pd.read_csv(src, nrows=0).columns
@@ -107,7 +119,9 @@ def load_transactions(path: str | Path, nrows: int | None = None) -> pd.DataFram
             raise ValueError(f"not an IEEE-CIS train_transaction file; missing {sorted(missing)}")
         if hasattr(src, "seek"):
             src.seek(0)
-        df = pd.read_csv(src, usecols=list(USE_COLUMNS), nrows=nrows)
+        wanted = list(header) if columns is None else list(columns)
+        dtypes = {c: "float32" for c in wanted if _is_vesta_numeric(c)}
+        df = pd.read_csv(src, usecols=wanted, nrows=nrows, dtype=dtypes)
     finally:
         if hasattr(src, "close"):
             src.close()

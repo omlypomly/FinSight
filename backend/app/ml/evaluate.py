@@ -77,6 +77,24 @@ def best_f1_threshold(y_true: np.ndarray, scores: np.ndarray) -> float:
     return float(thresholds[int(np.argmax(f1))])
 
 
+def precision_target_threshold(y_true: np.ndarray, scores: np.ndarray, target: float) -> float:
+    """The lowest cut-off whose alerts are at least ``target`` precise (use validation only).
+
+    Maximising F1 on rare fraud tends to pick a low cut-off with many false
+    alarms. A team usually works the other way round: "at least 7 in 10
+    alerts must be real; catch as much as you can under that". The lowest
+    such cut-off gives the most recall. If no cut-off reaches the target,
+    the most precise one is returned, so the caller still gets a usable
+    threshold (and the reported precision shows the target was missed).
+    """
+    if not 0 < target < 1:
+        raise ValueError("target precision must be between 0 and 1")
+    precision, _, thresholds = precision_recall_curve(y_true, scores)
+    p = precision[:-1]
+    ok = np.flatnonzero(p >= target)
+    return float(thresholds[ok[0]] if ok.size else thresholds[int(np.argmax(p))])
+
+
 def classification_metrics(y_true: np.ndarray, scores: np.ndarray, threshold: float) -> dict:
     """Ranking metrics (threshold-free) plus metrics at the chosen threshold.
 

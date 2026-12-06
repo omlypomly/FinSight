@@ -44,7 +44,7 @@ The finer customer proxy (with first-use day) gives the same picture: forest 0.0
 2. **The behavioural features don't help here, and that is the most important finding.** On synthetic data they were the whole story (0.90 against 0.35 without them). Here, the forest that sees only amount, foreign and round-number flags does slightly *better*. Two reasons are likely:
    - *The labels follow the fraudster, not the card's first odd purchase.* According to the competition hosts, once a chargeback is reported, later transactions linked to the same account, email or billing address are also labelled fraud ([NVIDIA's write-up of the winning solution](https://developer.nvidia.com/blog/leveraging-machine-learning-to-detect-fraud-tips-to-developing-a-winning-kaggle-solution) describes this). So a fraudster's purchases become their own "normal history", and "unusual for this customer" stops being a fraud signal. In the data, fraud is not more common on a pseudo-customer's first purchase (2.8%) than on later ones (3.6%).
    - *The customer proxy is noisy.* `card1 + addr1` merges unrelated cards and leaves 39% of pseudo-customers with a single purchase. The finer proxy fixes merging but leaves 58% with one purchase. Both proxies give similar results, so neither choice rescues the features.
-3. **The limit is mostly the features, not the algorithm.** Even with labels, the same 13 features only reach 0.12. Strong Kaggle solutions reached about 0.95 ROC-AUC by using hundreds of anonymised Vesta columns (`C*`, `D*`, `M*`, `V*`) and by grouping transactions into users. FinSight deliberately doesn't use those: they have no equivalent in its synthetic schema, and the point was to test FinSight's model as built, not to enter the competition.
+3. **The limit is mostly the features, not the algorithm.** Even with labels, the same 13 features only reach 0.12 (the [supervised model](#supervised-model) below, with Vesta's columns, reaches 0.51). Strong Kaggle solutions reached about 0.95 ROC-AUC by using hundreds of anonymised Vesta columns (`C*`, `D*`, `M*`, `V*`) and by grouping transactions into users. FinSight deliberately doesn't use those: they have no equivalent in its synthetic schema, and the point was to test FinSight's model as built, not to enter the competition.
 4. **Recall varies a lot by product.** The forest catches 50% of fraud in product C (the highest-fraud product) but only 15% in product W, the largest group, where fraudulent purchases look like ordinary ones on these features.
 
 ## Caveats
@@ -56,8 +56,69 @@ The finer customer proxy (with first-use day) gives the same picture: forest 0.0
 - **The threshold maximises F1 on validation.** With 3.5% fraud that produces many alerts. A real team would set it from review capacity.
 - **Run-to-run variation is tiny** (±0.001 PR-AUC over five seeds), so the gaps between models are not noise from the forest's randomness. They are from one time split, though, and no confidence interval over time periods is reported.
 
+## Supervised model
+
+The findings above point to three gaps: the customer id is weak, the forest never learns from labels, and Vesta's own columns are unused. `app/ml/ieee_supervised.py` closes all three and keeps the forest as one input. Generated numbers: [ieee-cis-supervised.md](ieee-cis-supervised.md).
+
+### What it does
+
+1. **Account id.** `card1` + `addr1` + first-use day (`TransactionDT` day minus `D1`). This is the "uid" the top Kaggle teams rebuilt, and the `card_addr_firstuse` proxy above. The id itself didn't help the forest, so here it is used differently: to build *account features* from the same account's earlier rows only (how many purchases so far, days active, running means of amount, `C1`, `C13`, `C14`, `D4`, `D10`, `D15`, `dist1`, `M4` to `M6`, and this row's gap from each), plus `D` columns turned from "days since X" into "the day X happened", which stay fixed for one account instead of growing with time.
+2. **Vesta's columns.** All `C`, `D` and `M` columns, and 140 of the 339 `V` columns. The `V` columns come in blocks that are missing on the same rows and are often near-copies; within each block a column is kept only if its correlation with every kept column is below 0.75. This uses training rows only and never labels.
+3. **A model that learns from labels.** scikit-learn's `HistGradientBoostingClassifier`: boosted decision trees that bin each feature into at most 255 buckets, which makes 264,000 rows × 239 features train in about a minute, handles missing values natively and needs no new dependency. FinSight's 13 behavioural features and the Isolation Forest score are inputs too.
+
+**Leakage controls.** The split is the forest's: train mid-December to early March, validation in March, test in April and May. The model is fitted on train only. Validation picks the number of boosting rounds (from one long fit's staged predictions, instead of sklearn's early stopping, which would hold out a *random* slice and mix time periods) and the alert threshold. Test is scored once. Because validation sits between them, no label from the month before the test period is used, which roughly imitates chargebacks arriving weeks late. Category levels unseen in training become missing values.
+
+**Threshold.** Instead of maximising F1, the threshold is the lowest score with at least 70% precision on validation: "7 in 10 alerts must be real; catch as much as possible under that". It is a parameter (`--precision`).
+
+### Results (test period)
+
+All models get the same alert budget as the supervised threshold produces: the 4,272 highest-scoring test transactions, about 70 a day.
+
+| Model | PR-AUC | ROC-AUC | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| **Supervised model** | **0.509** | **0.893** | **60.8%** | **43.7%** |
+| Isolation Forest | 0.066 | 0.698 | 5.7% | 4.1% |
+| Rule-based baseline | 0.034 | 0.500 | 3.6% | 2.6% |
+| Random ranking | 0.034 | 0.500 | 3.4% | 2.5% |
+
+Validation promised 70% precision; test delivered 60.8%. That drop is fraud and spending drifting between March and April-May, and it is the number to quote. Kaggle's leaderboard used ROC-AUC on a different test set, so these numbers are not directly comparable with it; the 0.893 ROC-AUC here is below the roughly 0.95 that top teams reached with far more feature engineering. Three seeds give 0.510 ± 0.001; that covers the model's randomness, not variation across time periods.
+
+### Is it just recognising known fraudsters?
+
+Vesta labelled later transactions of a defrauded account as fraud too. A model could score well by memorising accounts from training and flagging them again in April. Two checks:
+
+| Test rows | Transactions | Fraud rate | PR-AUC | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Account seen before the test period | 54,444 | 1.6% | 0.566 | 82.3% | 35.0% |
+| New account | 118,537 | 4.3% | 0.512 | 58.7% | 45.2% |
+
+- The model is nearly as good on accounts it has never seen, so it learned what fraud looks like, not only who committed it.
+- A **blocklist** (flag every test transaction from an account that had fraud in training) raises 1,657 alerts at 49% precision but catches only 13.7% of test fraud. Most test fraud comes from new accounts, which fits the 4.3% fraud rate there.
+
+### What each feature group adds
+
+| Removed group | PR-AUC | Change |
+| --- | ---: | ---: |
+| none (full model) | 0.509 | |
+| transaction (amount, hour, card, address, email domains, product) | 0.482 | −0.027 |
+| Vesta's C, D, M, V columns | 0.397 | −0.112 |
+| account history | 0.505 | −0.004 |
+| FinSight's behavioural features + Isolation Forest score | 0.514 | +0.005 |
+
+- **Vesta's columns carry most of the signal.** They are Vesta's own engineered counts and timings (for example, how many addresses are linked to the card), which is information FinSight's synthetic schema doesn't have.
+- **The account features barely help.** 57.5% of accounts have one transaction, so most rows have no history; and the `D` and `C` columns already summarise each card's past, computed by Vesta from data we don't see.
+- **Combining with the Isolation Forest didn't work here.** Removing the forest score and FinSight's features changes PR-AUC by +0.005, slightly *better* without them (the gap is bigger than the 0.001 seed spread but small). Once the model has labels and Vesta's columns, "how unusual is this" adds nothing that "what does fraud look like" doesn't already know. The forest still has a role where labels don't exist yet (a new product, a new fraud pattern), but this dataset can't test that, because its test-period fraud resembles its training fraud.
+
+### Caveats specific to the supervised model
+
+- It is an offline experiment on IEEE-CIS, not part of the API or the explorer: its best inputs have no equivalent in FinSight's synthetic schema.
+- It needs labels. In production they come from chargebacks and analyst reviews, weeks late and incomplete, so the model would be retrained on a schedule and would always be a month or more behind new fraud patterns.
+- Hyper-parameters (learning rate 0.05, 63 leaves, 100 rows per leaf) were set once from common defaults and a single exploratory run, not searched on validation.
+- The model gives no per-transaction explanation yet. Per-feature contributions (for example SHAP values) would need a new dependency or a custom implementation.
+
 ## What would make it better
 
-- Add a supervised or semi-supervised model to FinSight itself, trained on confirmed alerts. The reference row shows labels roughly double PR-AUC on the same features. In the product this would be the "analyst feedback" loop in the roadmap.
+- Bring a supervised model into FinSight itself, trained on confirmed alerts (the "analyst feedback" loop in the roadmap). The IEEE-CIS model above shows the size of the gain once labels and rich per-card signals exist.
 - Add population-level features (how unusual is this amount *for this product*, how risky is this email domain), which don't depend on a long per-customer history.
 - Score at the entity level: flag a card once and review its transactions together, which matches how the labels were made.
+- Test the forest where it should help: hold out one fraud pattern entirely from training (for example all product-C fraud) and see whether the forest score lets the supervised model catch it.
