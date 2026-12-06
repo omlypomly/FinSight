@@ -1,17 +1,19 @@
 interface NavItem {
+  id: string;
   label: string;
+  href?: string;
   milestone?: number; // planned; not built yet
 }
 
 const NAV: NavItem[] = [
-  { label: "Overview" },
-  { label: "Transactions", milestone: 2 },
-  { label: "Analytics", milestone: 3 },
-  { label: "Anomalies", milestone: 4 },
-  { label: "Intelligence", milestone: 5 },
+  { id: "overview", label: "Overview", href: "#/" },
+  { id: "transactions", label: "Transactions", href: "#/transactions" },
+  { id: "analytics", label: "Analytics", milestone: 3 },
+  { id: "anomalies", label: "Anomalies", milestone: 4 },
+  { id: "intelligence", label: "Intelligence", milestone: 5 },
 ];
 
-export function Sidebar() {
+export function Sidebar({ active }: { active: string }) {
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -21,15 +23,25 @@ export function Sidebar() {
       <nav>
         <ul>
           {NAV.map((item) => (
-            <li key={item.label}>
-              <span
-                className={item.milestone ? "nav-item nav-item--planned" : "nav-item nav-item--active"}
-                aria-disabled={item.milestone ? true : undefined}
-                title={item.milestone ? `Planned for milestone ${item.milestone}` : undefined}
-              >
-                {item.label}
-                {item.milestone && <span className="nav-tag">soon</span>}
-              </span>
+            <li key={item.id}>
+              {item.href ? (
+                <a
+                  href={item.href}
+                  className={item.id === active ? "nav-item nav-item--active" : "nav-item"}
+                  aria-current={item.id === active ? "page" : undefined}
+                >
+                  {item.label}
+                </a>
+              ) : (
+                <span
+                  className="nav-item nav-item--planned"
+                  aria-disabled
+                  title={`Planned for milestone ${item.milestone}`}
+                >
+                  {item.label}
+                  <span className="nav-tag">soon</span>
+                </span>
+              )}
             </li>
           ))}
         </ul>

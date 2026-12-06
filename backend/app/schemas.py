@@ -31,10 +31,36 @@ class TransactionOut(BaseModel):
 
 
 class TransactionPage(BaseModel):
+    """One page of a filtered, sorted transaction list.
+
+    ``total``, ``debit_total`` and ``credit_total`` describe *every* row that
+    matches the filters, not just this page, so the UI can show "1,204
+    matches, $38k spent" without a second request.
+    """
+
     total: int
     limit: int
     offset: int
+    sort: str
+    order: str
+    debit_total: Decimal
+    credit_total: Decimal
     items: list[TransactionOut]
+
+
+class DateBounds(BaseModel):
+    first: datetime | None
+    last: datetime | None
+
+
+class TransactionFacets(BaseModel):
+    """The values each filter can take, for building the explorer's controls."""
+
+    categories: list[str]
+    channels: list[str]
+    countries: list[str]
+    timestamp: DateBounds
+    max_amount: Decimal
 
 
 class CategoryTotal(BaseModel):

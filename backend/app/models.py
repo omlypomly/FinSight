@@ -61,6 +61,20 @@ class Transaction(Base):
         Index("ix_transactions_customer_time", "customer_id", "timestamp"),
         Index("ix_transactions_timestamp", "timestamp"),
         Index("ix_transactions_category", "category"),
+        Index("ix_transactions_merchant", "merchant_id"),
+        # Trigram (pg_trgm) indexes make the explorer's "contains" search fast:
+        # a plain B-tree index can't help with LIKE '%text%', so without these
+        # every search scans the whole table. On SQLite (tests) the PostgreSQL
+        # options are ignored and these become ordinary indexes.
+        *(
+            Index(
+                f"ix_transactions_{col}_trgm",
+                col,
+                postgresql_using="gin",
+                postgresql_ops={col: "gin_trgm_ops"},
+            )
+            for col in ("merchant_name", "transaction_id", "customer_id", "city")
+        ),
     )
 
 

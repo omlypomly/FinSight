@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatCurrency, formatDateRange, titleCase } from "./format";
+import { formatCount, formatCurrency, formatDateRange, formatMoney, splitTimestamp, titleCase } from "./format";
 
 describe("format helpers", () => {
   it("formats CAD amounts from decimal strings", () => {
@@ -17,5 +17,14 @@ describe("format helpers", () => {
 
   it("title-cases category slugs", () => {
     expect(titleCase("money_services")).toBe("Money Services");
+  });
+
+  it("formats exact amounts with cents", () => {
+    expect(formatMoney("1234.5")).toBe("$1,234.50");
+    expect(formatMoney("x")).toBe("—");
+  });
+
+  it("splits naive timestamps without shifting time zones", () => {
+    expect(splitTimestamp("2026-06-30T23:51:23")).toEqual({ date: "Jun 30, 2026", time: "23:51" });
   });
 });
