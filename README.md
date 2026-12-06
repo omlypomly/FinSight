@@ -30,6 +30,8 @@ FinSight is a full-stack fintech analytics platform. It generates a realistic sy
 
 **The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: daily spend on a log axis with 7- and 20-day moving averages and ±2σ Bollinger bands, diamonds on days that close above the band, red triangles on the busiest 10% of alert days, purchases as volume, and alerts per day with the mean anomaly score underneath. A toggle switches to weekly candles. The bands are computed on log spend, because spend moves in percentages and the monthly rent days would otherwise push the lower band below zero. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
 
+**Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for small labels, keys, times and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
+
 **Why a replay and not "live" data?** The data is synthetic and stored, so nothing is happening in real time. The tape plays 500 stored purchases in time order, starting two hours before the latest alert so a flagged burst shows up in the flow, and it says "replay" on screen. All motion respects the operating system's reduced-motion setting, which also starts the tape paused.
 
 ## Architecture

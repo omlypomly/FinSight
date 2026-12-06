@@ -2191,3 +2191,68 @@ h1 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ------------------------------------------------------------------
+   Typography: Inter for everything people read, numbers included,
+   with tabular figures so columns of amounts line up digit for digit.
+   JetBrains Mono stays only for small labels, keys, times and code.
+   Both are self-hosted (@fontsource-variable), so no font CDN.
+   ------------------------------------------------------------------ */
+:root {
+  --sans: "Inter Variable", "Inter", "IBM Plex Sans", "Roboto", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", "JetBrains Mono", "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--sans);
+  font-feature-settings: "tnum" 1, "cv11" 1, "ss03" 1; /* tabular figures, single-storey a, rounded quotes */
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-feature-settings: inherit;
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+}
+
+/* Figures: sans, tabular, a touch heavier and tighter so they read fast. */
+.stat-value,
+.anomaly-score-value,
+.drawer-amount,
+.col-amount,
+.compare-value,
+.bar-value,
+.bar-count,
+.results-summary,
+.pager,
+.cell-sub,
+.risk,
+.why-value,
+.score-pill,
+.tape-stat,
+.tape-row,
+.chip,
+.cat,
+td {
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-value,
+.compare-value,
+.anomaly-score-value,
+.drawer-amount {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+h1,
+.drawer-head h2 {
+  font-family: var(--sans);
+  letter-spacing: -0.02em;
+}

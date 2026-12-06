@@ -183,7 +183,7 @@ function figure(points: DayPoint[], mode: Mode) {
   const layout = {
     paper_bgcolor: "#000",
     plot_bgcolor: "#000",
-    font: { family: "JetBrains Mono, SF Mono, ui-monospace, Menlo, monospace", color: C.white, size: 11 },
+    font: { family: "Inter Variable, Inter, IBM Plex Sans, Roboto, system-ui, sans-serif", color: C.white, size: 11 },
     margin: { l: 56, r: 48, t: 8, b: 28 },
     height: 480,
     hovermode: "x unified",
