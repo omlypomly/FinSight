@@ -366,6 +366,10 @@ python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30
 
 `--load-db` drops and recreates the FinSight tables (scores included), so running it twice does not duplicate data. Run `python -m app.ml.cli` again afterwards to score the new dataset. With the defaults (500 customers, Jan to Jun 2026, seed 42) you get about 119,000 transactions, 1% of them labelled anomalous.
 
+### Demo video
+
+`scripts/demo/make-demo.cjs` records a ~30-second walkthrough of the running app with Playwright and assembles it with ffmpeg (title card, captions, results card). See [scripts/demo/README.md](scripts/demo/README.md).
+
 ### Tests
 
 ```bash
