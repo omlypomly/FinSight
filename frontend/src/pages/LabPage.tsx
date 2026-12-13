@@ -27,6 +27,7 @@ export function LabPage() {
   const [board, setBoard] = useState<"synthetic" | "ieee">("synthetic");
   const [matrixModel, setMatrixModel] = useState<SynthKey>("isolation_forest");
   const [grown, setGrown] = useState(false);
+  const [tab, setTab] = useState<"summary" | "diagnostics">("summary");
 
   useEffect(() => {
     let cancelled = false;
@@ -49,12 +50,25 @@ export function LabPage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">AI systems</p>
           <h1>Model lab</h1>
           <p className="muted">
-            Every model in FinSight, how they connect, and how each one scored on data it never saw. Read-only:
-            all numbers are stored aggregates, never individual transactions or labels.
+            Every model in FinSight, how they connect, and how each scored on data it never saw. All numbers are
+            stored aggregates.
           </p>
+        </div>
+        <div className="segmented" role="tablist" aria-label="Lab view">
+          {(["summary", "diagnostics"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              className={tab === t ? "seg seg--on" : "seg"}
+              onClick={() => setTab(t)}
+            >
+              {t === "summary" ? "Summary" : "Diagnostics"}
+            </button>
+          ))}
         </div>
       </header>
 
@@ -62,33 +76,37 @@ export function LabPage() {
       {state.kind === "error" && <div className="card error">Could not load the lab: {state.message}</div>}
       {state.kind === "ready" && (
         <div className={grown ? "lab lab--grown" : "lab"}>
-          <section className="card lab-map-card" aria-labelledby="map-title">
-            <div className="card-head">
-              <h2 id="map-title">Pipeline</h2>
-              <span className="muted small">Hover to trace a path · click for the numbers</span>
-            </div>
-            <div className="lab-map-grid">
-              <PipelineMap selected={selected} hovered={hovered} onSelect={setSelected} onHover={setHovered} />
-              <NodeDetail id={selected} model={state.model} lab={state.lab} />
-            </div>
-          </section>
+          {tab === "summary" ? (
+            <>
+              <section className="card lab-map-card" aria-labelledby="map-title">
+                <div className="card-head">
+                  <h2 id="map-title">Pipeline</h2>
+                  <span className="muted small">Click a step for its numbers</span>
+                </div>
+                <div className="lab-map-grid">
+                  <PipelineMap selected={selected} hovered={hovered} onSelect={setSelected} onHover={setHovered} />
+                  <NodeDetail id={selected} model={state.model} lab={state.lab} />
+                </div>
+              </section>
 
-          <div className="lab-row">
-            <Leaderboard board={board} setBoard={setBoard} model={state.model} lab={state.lab} />
-            {state.model && (
-              <Matrix model={state.model} which={matrixModel} setWhich={setMatrixModel} />
-            )}
-          </div>
+              <div className="lab-row">
+                <Leaderboard board={board} setBoard={setBoard} model={state.model} lab={state.lab} />
+                {state.model && <Matrix model={state.model} which={matrixModel} setWhich={setMatrixModel} />}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="lab-row">
+                <FeatureImpactCard lab={state.lab} />
+                {state.model && <PatternGrid model={state.model} />}
+              </div>
 
-          <div className="lab-row">
-            <FeatureImpactCard lab={state.lab} />
-            {state.model && <PatternGrid model={state.model} />}
-          </div>
-
-          <div className="lab-row">
-            <Ablations lab={state.lab} />
-            {state.model && <Tuning model={state.model} />}
-          </div>
+              <div className="lab-row">
+                <Ablations lab={state.lab} />
+                {state.model && <Tuning model={state.model} />}
+              </div>
+            </>
+          )}
         </div>
       )}
     </>
@@ -392,7 +410,7 @@ function Ablations({ lab }: { lab: LabInfo }) {
         })}
       </ul>
       <p className="muted small">
-        PR-AUC change when the group is removed and the model refitted. Left (red): the group was helping.
+        PR-AUC change when the group is removed and the model refitted. Red: the group was helping.
       </p>
       <div className="lab-split">
         {lab.ieee.seen_vs_new.map((r) => (

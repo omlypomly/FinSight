@@ -29,10 +29,14 @@ export function OverviewPage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">Overview</p>
-          <h1>Portfolio activity</h1>
+          <h1>Overview</h1>
+          <p className="muted">
+            {state.kind === "ready" && state.summary.transaction_count > 0
+              ? `${formatDateRange(state.summary.first_timestamp, state.summary.last_timestamp)} · synthetic data`
+              : "Portfolio activity and model health"}
+          </p>
         </div>
-        {state.kind === "ready" && (
+        {state.kind === "ready" && state.health.database !== "ok" && (
           <span className={`status status--${state.health.database}`}>Database {state.health.database}</span>
         )}
       </header>
@@ -53,9 +57,6 @@ export function OverviewPage() {
 
       {state.kind === "ready" && state.summary.transaction_count > 0 && (
         <>
-          <p className="muted range">
-            {formatDateRange(state.summary.first_timestamp, state.summary.last_timestamp)} · synthetic data
-          </p>
           <section className="stats">
             <StatCard
               label="Transactions"
@@ -74,7 +75,6 @@ export function OverviewPage() {
               value={formatCurrency(state.summary.total_debits, true)}
               numeric={Number(state.summary.total_debits)}
               format={(n) => formatCurrency(n, true)}
-              tone="red"
             />
             <StatCard
               label="Total income"
@@ -86,8 +86,10 @@ export function OverviewPage() {
           </section>
           <QuantChart />
           <LiveTape />
-          <ModelCard />
-          <CategoryBreakdown rows={state.summary.by_category} />
+          <div className="grid-2">
+            <ModelCard />
+            <CategoryBreakdown rows={state.summary.by_category} />
+          </div>
         </>
       )}
     </>

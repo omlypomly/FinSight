@@ -44,19 +44,15 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">Alerts</p>
-          <h1>Alert queue</h1>
+          <h1>Alerts</h1>
+          <p className="muted">Every purchase the model flagged, highest score first, with its three strongest reasons.</p>
         </div>
         {data && (
           <span className="status status--alert">
-            <span className="pulse" aria-hidden /> {formatCount(data.total)} open alerts
+            <span className="dot dot--alert" aria-hidden /> {formatCount(data.total)} open
           </span>
         )}
       </header>
-      <p className="muted range">
-        Every purchase the model flagged, highest score first. The tags are the model's three strongest reasons, sized
-        by how much each pushed the score up.
-      </p>
 
       {load.kind === "error" && (
         <div className="card error" role="alert">
@@ -74,7 +70,7 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
         <section className="card results">
           <div className="results-head">
             <p className="results-summary">
-              <span className="term-label">Queue</span> sorted by score
+              Sorted by score
               {data.baseline_score !== null && (
                 <>
                   <span className="sep" aria-hidden>

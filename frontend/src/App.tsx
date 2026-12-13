@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { Sidebar } from "./components/Sidebar";
-import { StatusBar } from "./components/StatusBar";
 import { useHashRoute } from "./lib/router";
 import { AlertsPage } from "./pages/AlertsPage";
 import { LabPage } from "./pages/LabPage";
@@ -14,7 +13,7 @@ export default function App() {
   const [route, navigate] = useHashRoute();
   const page = PAGES[route.path as keyof typeof PAGES] ?? "overview";
 
-  // F1 to F4 switch pages, like the function keys on a trading terminal.
+  // F1 to F4 switch pages (shown in each link's tooltip).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const path = KEYS[e.key];
@@ -30,7 +29,6 @@ export default function App() {
     <div className="layout">
       <Sidebar active={page} />
       <div className="main-col">
-        <StatusBar />
         <main key={page} className={page === "overview" ? "content" : "content content--wide"}>
           {page === "transactions" && (
             <TransactionsPage

@@ -10,8 +10,8 @@ type State =
 
 const COMPARE = [
   { key: "isolation_forest", label: "Isolation Forest" },
-  { key: "context_free_forest", label: "Forest without customer history" },
-  { key: "rules_baseline", label: "Rule-based baseline" },
+  { key: "context_free_forest", label: "Without customer history" },
+  { key: "rules_baseline", label: "Rule baseline" },
 ] as const;
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -61,8 +61,8 @@ export function ModelCard() {
     <section className="card model-card" aria-labelledby="model-title">
       <div className="card-head">
         <h2 id="model-title">Anomaly model</h2>
-        <a className="btn btn--ghost" href="#/alerts">
-          Review {formatCount(model.flagged_count)} flagged
+        <a className="btn" href="#/alerts">
+          Review {formatCount(model.flagged_count)} alerts →
         </a>
       </div>
       <div className="model-grid">
@@ -104,10 +104,9 @@ export function ModelCard() {
           );
         })}
       </div>
-      <p className="muted small" style={{ marginBottom: 0 }}>
-        PR-AUC on held-out data from {monthDay(model.split.test_start)} onward ({formatCount(forest.n)} purchases,{" "}
-        {formatCount(forest.positives)} injected anomalies). A random ranking scores{" "}
-        {(forest.positives / Math.max(forest.n, 1)).toFixed(3)}. These are synthetic patterns, so real-world
+      <p className="muted small card-note">
+        Held-out data from {monthDay(model.split.test_start)} onward ({formatCount(forest.n)} purchases). Random
+        ranking scores {(forest.positives / Math.max(forest.n, 1)).toFixed(3)}. Synthetic patterns, so real-world
         performance would be lower.
       </p>
       {model.metrics.explanations && <ExplanationCheck exp={model.metrics.explanations} />}
@@ -122,9 +121,9 @@ function ExplanationCheck({ exp }: { exp: NonNullable<ModelInfo["metrics"]["expl
   const n = rows.reduce((s, [, a]) => s + a.explained, 0);
   const hits = rows.reduce((s, [, a]) => s + a.top1 * a.explained, 0);
   return (
-    <p className="muted small" style={{ marginBottom: 0 }}>
-      <span className="term-label">XAI</span> For {formatCount(n)} flagged test anomalies, the model's top reason fits
-      the injected pattern {pct(hits / Math.max(n, 1))} of the time. Open any alert to see its reasons.
+    <p className="muted small card-note">
+      Explanations: for {formatCount(n)} flagged test anomalies, the top reason matches the injected pattern{" "}
+      {pct(hits / Math.max(n, 1))} of the time.
     </p>
   );
 }
