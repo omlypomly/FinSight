@@ -37,9 +37,8 @@ export function PipelineMap({ selected, hovered, onSelect, onHover }: Props) {
         <svg viewBox={`0 0 ${W} ${H}`} className="pipe-edges" aria-hidden>
           <defs>
             <linearGradient id="pipe-glow" x1="0" x2="1">
-              <stop offset="0" stopColor="#1f5cff" />
-              <stop offset="0.5" stopColor="#b026ff" />
-              <stop offset="1" stopColor="#ff2d8a" />
+              <stop offset="0" stopColor="#6d48d6" />
+              <stop offset="1" stopColor="#a78bfa" />
             </linearGradient>
           </defs>
           {EDGES.map((e) => {

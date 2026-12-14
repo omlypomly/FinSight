@@ -7,14 +7,13 @@ interface Props {
   /** When given, the value rolls up to this number like a ticker, formatted by ``format``. */
   numeric?: number;
   format?: (n: number) => string;
-  tone?: "blue" | "red";
 }
 
-export function StatCard({ label, value, hint, numeric, format, tone = "blue" }: Props) {
+export function StatCard({ label, value, hint, numeric, format }: Props) {
   const rolled = useCountUp(numeric ?? 0);
   const shown = numeric !== undefined && format ? format(rolled) : value;
   return (
-    <div className={`card stat stat--${tone}`}>
+    <div className="card stat">
       <div className="stat-label">{label}</div>
       <div className="stat-value">{shown}</div>
       {hint && <div className="stat-hint">{hint}</div>}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Transaction } from "../lib/api";
 import { formatCount, formatMoney, splitTimestamp } from "../lib/format";
-import { prefersReducedMotion, useCountUp } from "../lib/motion";
+import { prefersReducedMotion } from "../lib/motion";
 import { EMPTY_REPLAY, advance, shiftHours, smoothPath, type ReplayState } from "../lib/replay";
 
 const SPEEDS = [1, 2, 4] as const;
@@ -64,7 +64,6 @@ export function LiveTape() {
     return () => window.clearInterval(t);
   }, [paused, items, speed]);
 
-  const spend = useCountUp(state.spend, 600);
   const chart = useMemo(() => buildChart(history), [history]);
 
   if (error) return null; // the rest of the overview still works without the tape
@@ -77,10 +76,8 @@ export function LiveTape() {
         <h2 id="tape-title">
           <span className={paused ? "rec rec--paused" : "rec"} aria-hidden /> Transaction tape
         </h2>
+        <span className="card-sub muted small">Replay of stored synthetic purchases, not a live feed</span>
         <div className="tape-controls">
-          <span className="tape-badge" title="Stored synthetic transactions played back in time order">
-            REPLAY · SYNTHETIC
-          </span>
           <div className="segmented" role="group" aria-label="Replay speed">
             {SPEEDS.map((s) => (
               <button
@@ -95,7 +92,7 @@ export function LiveTape() {
             ))}
           </div>
           <button type="button" className="btn" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
-            {paused ? "▶ Play" : "❚❚ Pause"}
+            {paused ? "Play" : "Pause"}
           </button>
         </div>
       </div>
@@ -106,10 +103,6 @@ export function LiveTape() {
             <div>
               <div className="stat-label">Replay clock</div>
               <div className="tape-stat">{now ? clock(now.timestamp) : "—"}</div>
-            </div>
-            <div>
-              <div className="stat-label">Spend played</div>
-              <div className="tape-stat">{formatMoney(spend)}</div>
             </div>
             <div>
               <div className="stat-label">Purchases</div>
@@ -131,9 +124,7 @@ export function LiveTape() {
             <path d={chart.line} className="tape-line" />
           </svg>
           <p className="muted small tape-note">
-            Bars: each purchase's amount (log scale), red when the model flagged it. Line: rolling average. This
-            replays 500 stored synthetic purchases from two hours before the latest alert, in time order, then
-            loops. It is not a live feed.
+            Each bar is one purchase's amount (log scale); red bars were flagged by the model.
           </p>
         </div>
 
@@ -145,7 +136,7 @@ export function LiveTape() {
                 <span className="tape-time">{time}</span>
                 <span className="tape-merchant">{t.merchant_name}</span>
                 <span className="tape-amount">{formatMoney(t.amount)}</span>
-                <span className="tape-flag">{t.flagged ? "ALERT" : t.anomaly_score?.toFixed(2) ?? ""}</span>
+                <span className="tape-flag">{t.flagged ? "Alert" : t.anomaly_score?.toFixed(2) ?? ""}</span>
               </li>
             );
           })}

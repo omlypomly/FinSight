@@ -44,7 +44,7 @@ Each score is split into one contribution per feature, starting from a typical p
 <tr>
 <td width="50%" valign="top">
 <b>Model lab</b><br>
-An interactive map of every AI component, with a PR-AUC leaderboard, confusion matrix, recall by fraud pattern and ablations (<a href="docs/images/lab.png">full page</a>).<br><br>
+An interactive map of every AI component, with a PR-AUC leaderboard, confusion matrix, recall by fraud pattern and ablations (<a href="docs/images/lab.png">summary</a> · <a href="docs/images/lab-diagnostics.png">diagnostics</a>).<br><br>
 <img src="docs/images/lab-pipeline.png" alt="Model lab: pipeline map from data to features, models, explainer and evaluation">
 </td>
 <td width="50%" valign="top">
@@ -439,11 +439,13 @@ The **Transactions** page (`#/transactions`) is built for working through a larg
 
 ![Quant-style daily spend chart](docs/images/quant.png)
 
-**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average, a ±2σ Bollinger band and dots on breakout days (closing above the band), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
+**The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average and a shaded normal range (a ±2σ band on log spend), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
 
-**Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for small labels, keys, times and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
+**Design.** One dark palette with a single accent: violet for the system (navigation, the model, selection), red only for risk (alerts, flagged rows, reasons that raised a score), and amber for values the explanation panel calls unusual. Every page has one title, one line of context and the content; there is no status strip or decoration, and the model's headline numbers sit in a small panel at the bottom of the sidebar. The explorer shows search, dates and a flagged toggle up front and keeps the rest of the filters behind "More filters" (it opens by itself when one of them is set). The model lab splits into a Summary tab (pipeline, leaderboard, confusion matrix) and a Diagnostics tab (feature impact, recall by pattern, ablations, tuning). F1 to F4 still switch pages. All styling is one plain CSS file built on a handful of variables.
 
-**Model lab (F4).** One page for every AI piece in the project. The pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it: a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line), the confusion matrix at the alert threshold, which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
+**Type.** Inter for everything you read, numbers included, set with tabular figures so amounts in a column line up digit for digit; JetBrains Mono only for figures in tables, scores and IDs. Both are self-hosted through `@fontsource-variable` (font files only, no JavaScript), so there's no call to a font CDN and the page looks the same on every machine.
+
+**Model lab (F4).** One page for every AI piece in the project. On the Summary tab, the pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it are a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line) and the confusion matrix at the alert threshold. The Diagnostics tab shows which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
 
 It is read-only and shows aggregates only. `/api/lab` is a single GET that sums stored Shapley values over the active run's alerts; it returns no transaction, customer or label. The IEEE-CIS numbers come from `backend/app/ml/data/ieee_cis_summary.json`, a few dozen aggregate figures copied from the two generated reports (the Kaggle data itself is never committed), and a test checks every one of them against those reports so they can't drift.
 
@@ -462,9 +464,9 @@ It is read-only and shows aggregates only. `/api/lab` is a single GET that sums 
 | Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
 | Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
 | Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
-| Live trading-desk interface: black/white with red (risk) and blue (system) signals, status strip with model state and world clocks, F1 to F4 page keys, ticker number rolls | ✅ Done |
+| Simple dark interface: one accent colour, red only for risk, model status in the sidebar, F1 to F4 page keys, ticker number rolls | ✅ Done |
 | Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
-| Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, breakouts, weekly candles and alerts per day | ✅ Done |
+| Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, weekly candles and alerts per day | ✅ Done |
 | Model lab: an interactive map of every AI component (data, features, Isolation Forest, baselines, supervised IEEE-CIS model, Shapley explainer, threshold, evaluation) with leaderboard, confusion matrix, feature impact, recall by fraud pattern, ablations and tuning | ✅ Done |
 | Further interactive analytics and intelligence / reporting centre | ⏳ Milestone 5 |
 

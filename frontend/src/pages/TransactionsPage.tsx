@@ -107,8 +107,8 @@ export function TransactionsPage({ params, onParamsChange }: Props) {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">Transactions</p>
-          <h1>Transaction explorer</h1>
+          <h1>Transactions</h1>
+          <p className="muted">Search, filter and sort every transaction. Click a row for the model's assessment.</p>
         </div>
         <a
           className={apiQuery && total > 0 ? "btn btn--ghost" : "btn btn--ghost btn--disabled"}
@@ -119,9 +119,6 @@ export function TransactionsPage({ params, onParamsChange }: Props) {
           Export CSV
         </a>
       </header>
-      <p className="muted range">
-        Search, filter and sort every synthetic transaction. Risk is the anomaly model's score; click a row for details.
-      </p>
 
       <FilterBar filters={filters} facets={facets} onChange={update} />
 
