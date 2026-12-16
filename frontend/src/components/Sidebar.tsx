@@ -13,8 +13,8 @@ export function Sidebar({ active }: { active: string }) {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <span className="brand-mark" aria-hidden />
         FinSight
+        <span className="brand-tag">Fraud analytics</span>
       </div>
       <nav>
         <ul>

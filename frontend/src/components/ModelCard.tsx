@@ -61,8 +61,8 @@ export function ModelCard() {
     <section className="card model-card" aria-labelledby="model-title">
       <div className="card-head">
         <h2 id="model-title">Anomaly model</h2>
-        <a className="btn" href="#/alerts">
-          Review {formatCount(model.flagged_count)} alerts →
+        <a className="btn btn--primary" href="#/alerts">
+          Review {formatCount(model.flagged_count)} alerts
         </a>
       </div>
       <div className="model-grid">
