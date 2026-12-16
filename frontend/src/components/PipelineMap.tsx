@@ -35,12 +35,6 @@ export function PipelineMap({ selected, hovered, onSelect, onHover }: Props) {
     <div className="pipe-scroll">
       <div className="pipe" style={{ aspectRatio: `${W} / ${H}` }}>
         <svg viewBox={`0 0 ${W} ${H}`} className="pipe-edges" aria-hidden>
-          <defs>
-            <linearGradient id="pipe-glow" x1="0" x2="1">
-              <stop offset="0" stopColor="#6d48d6" />
-              <stop offset="1" stopColor="#a78bfa" />
-            </linearGradient>
-          </defs>
           {EDGES.map((e) => {
             const lit = edgeLit(e, focus);
             return (

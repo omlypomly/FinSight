@@ -10,11 +10,10 @@ const EXCLUDED = ["housing"];
 
 // Chart colours, kept in step with the CSS variables.
 const C = {
-  text: "#e7e9ef",
-  accent: "#8b5cf6",
-  accentSoft: "#a78bfa",
-  red: "#f43f5e",
-  muted: "#8a8fa0",
+  text: "#e6e7e9",
+  accent: "#2fa774",
+  red: "#e5484d",
+  muted: "#868a93",
 };
 
 /** A quant-style view of daily spend: price panel, volume and model risk, from the real synthetic data. */
@@ -132,23 +131,20 @@ function figure(points: DayPoint[], mode: Mode) {
   const ceil = Math.max(...spend, ...upper.filter((v): v is number => v !== null)) * 1.05;
 
   const band = [
-    { x, y: lower, type: "scatter", mode: "lines", line: { width: 0, shape: "spline" }, hoverinfo: "skip" },
-    { x, y: upper, type: "scatter", mode: "lines", line: { width: 0, shape: "spline" }, hoverinfo: "skip",
-      fill: "tonexty", fillcolor: "rgba(139,92,246,0.08)" },
+    { x, y: lower, type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
+    { x, y: upper, type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip",
+      fill: "tonexty", fillcolor: "rgba(255,255,255,0.06)" },
   ];
   const avg = { x, y: mid, type: "scatter", mode: "lines", name: "20-day avg",
-    line: { color: "rgba(167,139,250,0.85)", width: 1.2, dash: "dot", shape: "spline" },
+    line: { color: C.accent, width: 1.5 },
     hovertemplate: "%{y:$,.0f}" };
 
   const price: Record<string, unknown>[] =
     mode === "bands"
       ? [
           ...band,
-          // An invisible floor so the spend line can carry a soft gradient down to the axis.
-          { x, y: x.map(() => floor), type: "scatter", mode: "lines", line: { width: 0 }, hoverinfo: "skip" },
-          { x, y: spend, type: "scatter", mode: "lines", name: "Spend", fill: "tonexty",
-            fillgradient: { type: "vertical", colorscale: [[0, "rgba(139,92,246,0)"], [1, "rgba(139,92,246,0.22)"]] },
-            line: { color: C.text, width: 1.5, shape: "spline", smoothing: 0.6 },
+          { x, y: spend, type: "scatter", mode: "lines", name: "Spend",
+            line: { color: C.text, width: 1.25 },
             hovertemplate: "%{y:$,.0f}" },
           avg,
         ]
@@ -158,7 +154,7 @@ function figure(points: DayPoint[], mode: Mode) {
             type: "candlestick", name: "Week", x: c.map((k) => k.start), open: c.map((k) => k.open),
             high: c.map((k) => k.high), low: c.map((k) => k.low), close: c.map((k) => k.close),
             increasing: { line: { color: C.accent, width: 1 }, fillcolor: C.accent },
-            decreasing: { line: { color: C.red, width: 1 }, fillcolor: C.red },
+            decreasing: { line: { color: C.muted, width: 1 }, fillcolor: C.muted },
             whiskerwidth: 0,
           }))(weeklyCandles(points)),
           avg,
@@ -167,10 +163,10 @@ function figure(points: DayPoint[], mode: Mode) {
   const data = [
     ...price,
     { x, y: points.map((p) => p.flagged), type: "bar", name: "Alerts", yaxis: "y2",
-      marker: { color: "rgba(244,63,94,0.7)" }, hovertemplate: "%{y} alerts" },
+      marker: { color: C.red }, hovertemplate: "%{y} alerts" },
   ];
 
-  const axis = { gridcolor: "rgba(255,255,255,0.05)", zeroline: false, showline: false,
+  const axis = { gridcolor: "#1c1f24", zeroline: false, showline: false,
     tickfont: { color: C.muted, size: 10 } };
   const layout = {
     paper_bgcolor: "rgba(0,0,0,0)",
@@ -180,9 +176,9 @@ function figure(points: DayPoint[], mode: Mode) {
     height: 360,
     showlegend: false,
     hovermode: "x unified",
-    hoverlabel: { bgcolor: "#12141b", bordercolor: "rgba(139,92,246,0.5)", font: { color: C.text } },
+    hoverlabel: { bgcolor: "#16191d", bordercolor: "#2e323a", font: { color: C.text } },
     xaxis: { ...axis, showgrid: false, type: "date", rangeslider: { visible: false },
-      showspikes: true, spikemode: "across", spikecolor: "rgba(139,92,246,0.5)", spikethickness: 1, spikedash: "solid" },
+      showspikes: true, spikemode: "across", spikecolor: "#4a4f59", spikethickness: 1, spikedash: "solid" },
     yaxis: { ...axis, domain: [0.26, 1], range: [floor, ceil], nticks: 5, tickprefix: "$", tickformat: "~s" },
     yaxis2: { ...axis, domain: [0, 0.18], nticks: 3, tickformat: "d" },
     bargap: 0.35,

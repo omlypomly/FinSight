@@ -61,26 +61,18 @@ export function OverviewPage() {
             <StatCard
               label="Transactions"
               value={formatCount(state.summary.transaction_count)}
-              numeric={state.summary.transaction_count}
-              format={(n) => formatCount(Math.round(n))}
             />
             <StatCard
               label="Customers"
               value={formatCount(state.summary.customer_count)}
-              numeric={state.summary.customer_count}
-              format={(n) => formatCount(Math.round(n))}
             />
             <StatCard
               label="Total spend"
               value={formatCurrency(state.summary.total_debits, true)}
-              numeric={Number(state.summary.total_debits)}
-              format={(n) => formatCurrency(n, true)}
             />
             <StatCard
               label="Total income"
               value={formatCurrency(state.summary.total_credits, true)}
-              numeric={Number(state.summary.total_credits)}
-              format={(n) => formatCurrency(n, true)}
               hint="Payroll and pension deposits"
             />
           </section>

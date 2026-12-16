@@ -26,7 +26,6 @@ export function LabPage() {
   const [hovered, setHovered] = useState<NodeId | null>(null);
   const [board, setBoard] = useState<"synthetic" | "ieee">("synthetic");
   const [matrixModel, setMatrixModel] = useState<SynthKey>("isolation_forest");
-  const [grown, setGrown] = useState(false);
   const [tab, setTab] = useState<"summary" | "diagnostics">("summary");
 
   useEffect(() => {
@@ -38,13 +37,6 @@ export function LabPage() {
       cancelled = true;
     };
   }, []);
-
-  // Bars start at zero and grow once the data is on screen.
-  useEffect(() => {
-    if (state.kind !== "ready") return;
-    const id = requestAnimationFrame(() => setGrown(true));
-    return () => cancelAnimationFrame(id);
-  }, [state.kind]);
 
   return (
     <>
@@ -75,7 +67,7 @@ export function LabPage() {
       {state.kind === "loading" && <div className="card muted">Loading the lab…</div>}
       {state.kind === "error" && <div className="card error">Could not load the lab: {state.message}</div>}
       {state.kind === "ready" && (
-        <div className={grown ? "lab lab--grown" : "lab"}>
+        <div className="lab">
           {tab === "summary" ? (
             <>
               <section className="card lab-map-card" aria-labelledby="map-title">
@@ -267,7 +259,6 @@ function Matrix({ model, which, setWhich }: { model: ModelInfo; which: SynthKey;
     { k: "fn", label: "Missed", v: c.fn, tone: "bad" },
     { k: "tn", label: "Correctly ignored", v: c.tn, tone: "calm" },
   ];
-  const maxSmall = Math.max(c.tp, c.fp, c.fn, 1);
   return (
     <section className="card lab-card" aria-labelledby="matrix-title">
       <div className="card-head">
@@ -285,10 +276,6 @@ function Matrix({ model, which, setWhich }: { model: ModelInfo; which: SynthKey;
         <span className="lab-axis lab-axis--side2">Normal</span>
         {cells.map((cell) => (
           <div key={cell.k} className={`lab-cell lab-cell--${cell.tone}`}>
-            <div
-              className="lab-cell-glow"
-              style={{ opacity: cell.k === "tn" ? 0.25 : 0.25 + 0.75 * (cell.v / maxSmall) }}
-            />
             <strong>{formatCount(cell.v)}</strong>
             <span>{cell.label}</span>
           </div>
