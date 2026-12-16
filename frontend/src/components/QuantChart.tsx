@@ -12,7 +12,7 @@ const EXCLUDED = ["housing"];
 const C = {
   text: "#0b1f35",
   accent: "#005daa",
-  red: "#c8102e",
+  risk: "#a35f1f",
   muted: "#5f6f82",
 };
 
@@ -163,7 +163,7 @@ function figure(points: DayPoint[], mode: Mode) {
   const data = [
     ...price,
     { x, y: points.map((p) => p.flagged), type: "bar", name: "Alerts", yaxis: "y2",
-      marker: { color: C.red }, hovertemplate: "%{y} alerts" },
+      marker: { color: C.risk }, hovertemplate: "%{y} alerts" },
   ];
 
   const axis = { gridcolor: "#e6ebf1", zeroline: false, showline: false,
@@ -171,7 +171,7 @@ function figure(points: DayPoint[], mode: Mode) {
   const layout = {
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
-    font: { family: "Inter Variable, Inter, system-ui, sans-serif", color: C.text, size: 11 },
+    font: { family: "FF Meta, Meta Pro, Fira Sans, system-ui, sans-serif", color: C.text, size: 11 },
     margin: { l: 52, r: 12, t: 8, b: 28 },
     height: 360,
     showlegend: false,

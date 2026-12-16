@@ -3,7 +3,8 @@
    RBC blue (#005DAA) is the system's colour (links, selection, the live
    model, the primary chart series), a deep navy carries the sidebar, and
    RBC yellow (#FFD200) is a small highlight only (the current page marker
-   and the brand rule), never a fill for data. Red only ever means risk;
+   and the brand rule), never a fill for data. A muted ochre means risk
+   (alerts, flagged rows, scores that cross the threshold) and a darker
    amber marks values the explanation panel calls unusual. FinSight uses
    the colours, not RBC's name or logo. Monospace is for figures and IDs. */
 
@@ -23,17 +24,21 @@
   --navy: #002a5c;
   --navy-2: #0a3a72;
   --yellow: #ffd200;
-  --danger: #c8102e;
-  --danger-soft: rgba(200, 16, 46, 0.07);
-  --amber: #a15c00;
+  --danger: #a35f1f;
+  --danger-soft: rgba(163, 95, 31, 0.08);
+  --amber: #8a5a12;
   --ok: #1d7a4a;
   --neutral-mark: #9aa7b6;
   --radius: 6px;
   --radius-sm: 4px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-family: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-feature-settings: "cv11" 1;
+  /* FF Meta is a licensed font, so it is used when the viewer has it installed
+     and the bundled Fira Sans (Meta's open-licensed sibling, by the same
+     designer, under the OFL) is used otherwise. */
+  --sans: "FF Meta", "Meta Pro", "FF Meta Pro", "Fira Sans", ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--sans);
+  font-variant-numeric: lining-nums;
   color: var(--text);
   background: var(--bg);
   color-scheme: light;
@@ -63,7 +68,7 @@ body {
 .why,
 .features,
 .pager {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 a {
@@ -344,7 +349,7 @@ h2 {
 .status--unavailable,
 .status--alert {
   color: var(--danger);
-  border-color: rgba(200, 16, 46, 0.35);
+  border-color: rgba(163, 95, 31, 0.35);
   background: var(--danger-soft);
 }
 
@@ -358,7 +363,7 @@ h2 {
 }
 
 .card.error {
-  border-color: rgba(200, 16, 46, 0.4);
+  border-color: rgba(163, 95, 31, 0.4);
   background: var(--danger-soft);
 }
 
@@ -1177,7 +1182,7 @@ th.col-amount .sort {
 }
 
 .anomaly--flagged {
-  border-color: rgba(200, 16, 46, 0.35);
+  border-color: rgba(163, 95, 31, 0.35);
 }
 
 .anomaly h3 {
@@ -1213,7 +1218,7 @@ th.col-amount .sort {
 
 .badge--flagged {
   color: var(--danger);
-  border-color: rgba(200, 16, 46, 0.4);
+  border-color: rgba(163, 95, 31, 0.4);
   background: var(--danger-soft);
 }
 

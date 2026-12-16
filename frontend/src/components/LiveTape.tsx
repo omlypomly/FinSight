@@ -114,7 +114,7 @@ export function LiveTape() {
             </div>
           </div>
           <svg viewBox="0 0 480 150" preserveAspectRatio="none" className="tape-svg" role="img"
-            aria-label="Amounts of the most recent replayed purchases; red bars were flagged by the model">
+            aria-label="Amounts of the most recent replayed purchases; orange-brown bars were flagged by the model">
             {[30, 60, 90, 120].map((y) => (
               <line key={y} x1="0" x2="480" y1={y} y2={y} className="tape-gridline" />
             ))}
@@ -124,7 +124,7 @@ export function LiveTape() {
             <path d={chart.line} className="tape-line" />
           </svg>
           <p className="muted small tape-note">
-            Each bar is one purchase's amount (log scale); red bars were flagged by the model.
+            Each bar is one purchase's amount (log scale); orange-brown bars were flagged by the model.
           </p>
         </div>
 

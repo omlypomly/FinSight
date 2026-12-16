@@ -397,7 +397,7 @@ function Ablations({ lab }: { lab: LabInfo }) {
         })}
       </ul>
       <p className="muted small">
-        PR-AUC change when the group is removed and the model refitted. Red: the group was helping.
+        PR-AUC change when the group is removed and the model refitted. Bars to the left: the group was helping.
       </p>
       <div className="lab-split">
         {lab.ieee.seen_vs_new.map((r) => (
