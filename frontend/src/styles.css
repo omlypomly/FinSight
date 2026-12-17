@@ -3,7 +3,7 @@
    RBC blue (#005DAA) is the system's colour (links, selection, the live
    model, the primary chart series), a deep navy carries the sidebar, and
    RBC yellow (#FFD200) is a small highlight only (the current page marker
-   and the brand rule), never a fill for data. A muted ochre means risk
+   and the dot in the logo), never a fill for data. A muted ochre means risk
    (alerts, flagged rows, scores that cross the threshold) and a darker
    amber marks values the explanation panel calls unusual. FinSight uses
    the colours, not RBC's name or logo. Monospace is for figures and IDs. */
@@ -192,20 +192,36 @@ h2 {
 
 .brand {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 10px 28px;
-  padding-left: 10px;
-  border-left: 3px solid var(--yellow);
-  font-weight: 650;
-  font-size: 1rem;
+  align-items: center;
+  gap: 10px;
+  margin: 0 6px 28px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.logo-mark {
+  flex: none;
+  display: block;
+  /* A hairline so the blue tile still reads on the navy rail. */
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.brand-name {
+  font-weight: 600;
+  font-size: 1.05rem;
   letter-spacing: -0.01em;
 }
 
 .brand-tag {
   color: rgba(255, 255, 255, 0.65);
-  font-weight: 450;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
 }
 
 .sidebar ul {
@@ -222,6 +238,7 @@ h2 {
   border-radius: var(--radius-sm);
   color: rgba(255, 255, 255, 0.78);
   font-size: 0.92rem;
+  white-space: nowrap;
   text-decoration: none;
   transition: background 0.15s, color 0.15s;
 }
@@ -2169,6 +2186,10 @@ th.col-amount .sort {
 
   .brand {
     margin: 0;
+  }
+
+  .brand-tag {
+    display: none;
   }
 
   .sidebar ul {
