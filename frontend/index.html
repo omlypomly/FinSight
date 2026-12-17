@@ -3,10 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#002a5c" />
+    <meta name="description" content="FinSight: machine-learning fraud detection that explains every alert." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>FinSight</title>
+    <style>
+      /* Shown until React mounts and replaces #root's contents. */
+      .boot {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f4f6f9;
+      }
+      .boot img {
+        width: 56px;
+        height: 56px;
+        opacity: 0.9;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot"><img src="/favicon.svg" alt="Loading FinSight" /></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

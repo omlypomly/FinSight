@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type ModelInfo } from "../lib/api";
 import { formatCount } from "../lib/format";
+import { Logo } from "./Logo";
 
 const NAV = [
   { id: "overview", label: "Overview", href: "#/", key: "F1" },
@@ -12,10 +13,7 @@ const NAV = [
 export function Sidebar({ active }: { active: string }) {
   return (
     <aside className="sidebar">
-      <div className="brand">
-        FinSight
-        <span className="brand-tag">Fraud analytics</span>
-      </div>
+      <Logo tagline="Fraud analytics" />
       <nav>
         <ul>
           {NAV.map((item) => (
