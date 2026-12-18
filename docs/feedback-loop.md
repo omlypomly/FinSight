@@ -10,9 +10,9 @@ Training verdicts: 730 on alerts (594 called fraud) and 1,190 random audits. Tes
 | --- | ---: | ---: | ---: |
 | Isolation Forest (no labels) | 0.899 | 92.5% | 79.1% |
 | Supervised, alert verdicts only | 0.626 | 64.1% | 54.7% |
-| Supervised, alert verdicts + random audits | 0.896 | 96.7% | 82.7% |
-| Same, without the forest score as an input | 0.933 | 96.7% | 82.7% |
-| Rank blend: supervised (with audits) + forest | 0.923 | 96.1% | 82.1% |
+| Supervised, alert verdicts + random audits | 0.914 | 96.7% | 82.7% |
+| Same, without the forest score as an input | 0.927 | 96.4% | 82.4% |
+| Rank blend: supervised (with audits) + forest | 0.930 | 95.8% | 81.8% |
 
 ### Recall by pattern at the same budget
 
@@ -20,9 +20,9 @@ Training verdicts: 730 on alerts (594 called fraud) and 1,190 random audits. Tes
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Isolation Forest (no labels) | 87.2% | 28.6% | 79.7% | 100.0% | 73.9% |
 | Supervised, alert verdicts only | 51.1% | 10.7% | 61.0% | 77.4% | 43.5% |
-| Supervised, alert verdicts + random audits | 90.4% | 39.3% | 83.5% | 96.8% | 78.3% |
-| Same, without the forest score as an input | 96.8% | 35.7% | 81.9% | 100.0% | 65.2% |
-| Rank blend: supervised (with audits) + forest | 89.4% | 42.9% | 81.3% | 100.0% | 82.6% |
+| Supervised, alert verdicts + random audits | 91.5% | 46.4% | 82.4% | 93.5% | 78.3% |
+| Same, without the forest score as an input | 96.8% | 35.7% | 81.3% | 100.0% | 65.2% |
+| Rank blend: supervised (with audits) + forest | 89.4% | 39.3% | 81.9% | 100.0% | 78.3% |
 
 ## Learning curve
 
@@ -32,5 +32,5 @@ Test PR-AUC of the supervised model with the verdicts known on each date (the fo
 | --- | ---: | ---: | ---: | ---: |
 | 2026-02-01 | 204 | 0.146 | 504 | 0.864 |
 | 2026-03-01 | 375 | 0.808 | 955 | 0.892 |
-| 2026-04-01 | 583 | 0.745 | 1,476 | 0.878 |
-| 2026-05-01 | 730 | 0.626 | 1,920 | 0.896 |
+| 2026-04-01 | 583 | 0.745 | 1,476 | 0.882 |
+| 2026-05-01 | 730 | 0.626 | 1,920 | 0.914 |

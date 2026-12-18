@@ -71,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"  wrote {write_report(result, args.report)}")
     if not args.no_save:
+        result.model.run_id = result.run_id
         print(f"  saved model to {result.model.save(args.model_out)}")
         print(f"  stored {save_run(result, engine):,} scores in the database")
     return 0

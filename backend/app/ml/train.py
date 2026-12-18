@@ -280,8 +280,10 @@ def train_and_evaluate(
         },
         index=features.index,
     )
+    run_id = f"iforest-{created:%Y%m%d-%H%M%S}"
+    model.run_id = run_id
     return TrainingResult(
-        run_id=f"iforest-{created:%Y%m%d-%H%M%S}",
+        run_id=run_id,
         created_at=created,
         model=model,
         params={"n_estimators": cfg.n_estimators, "random_state": cfg.random_state, **best_params},

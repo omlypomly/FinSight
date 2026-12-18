@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..ml.features import FEATURE_DESCRIPTIONS
-from ..models import AnomalyScore, ModelRun
+from ..models import AnomalyScore, ModelRun, MonitoringReport
 from ..schemas import FeatureInfo, FeatureImpact, LabInfo, ModelInfo
 
 router = APIRouter(tags=["model"])
@@ -97,3 +97,21 @@ def model_lab(session: Session = Depends(get_session)) -> LabInfo:
             reverse=True,
         )
     return LabInfo(explained_alerts=n if impact else 0, feature_impact=impact, ieee=ieee_summary())
+
+
+@router.get("/monitoring")
+def monitoring(session: Session = Depends(get_session)) -> dict:
+    """The latest drift / backtest / stress report for the active run (aggregates only).
+
+    404 until ``python -m app.ml.monitor`` has run for this model.
+    """
+    row = session.execute(
+        select(MonitoringReport.created_at, MonitoringReport.payload)
+        .join(ModelRun, ModelRun.run_id == MonitoringReport.run_id)
+        .where(ModelRun.is_active.is_(True))
+        .order_by(MonitoringReport.created_at.desc(), MonitoringReport.report_id.desc())
+        .limit(1)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="No monitoring report for the active model. Run: python -m app.ml.monitor")
+    return {"created_at": row.created_at.isoformat(), **row.payload}

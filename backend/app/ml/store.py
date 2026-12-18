@@ -31,6 +31,7 @@ def save_run(result: TrainingResult, engine: Engine) -> int:
     scores, so the explorer never mixes two models' outputs.
     """
     init_db(engine)  # brings databases from older versions up to date
+    result.model.run_id = result.run_id
     features = result.features.round(4)
     contrib: dict[str, dict] = {}
     if result.explanations is not None:
