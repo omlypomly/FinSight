@@ -92,7 +92,7 @@ export function AnomalyPanel({ transactionId }: { transactionId: string }) {
 }
 
 /** Waterfall from a typical transaction's score to this one, one bar per feature. */
-function Explanation({ detail }: { detail: AnomalyDetail }) {
+export function Explanation({ detail }: { detail: Pick<AnomalyDetail, "contributions" | "baseline_score" | "score"> }) {
   if (!detail.contributions || detail.baseline_score === null || detail.score === null) {
     return (
       <>

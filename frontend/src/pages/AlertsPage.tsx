@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useState } from "react";
 import { TransactionDrawer } from "../components/TransactionDrawer";
 import { reasonText, signed } from "../lib/anomaly";
-import { api, type Alert, type AlertPage, type Transaction } from "../lib/api";
+import { api, type Alert, type AlertPage, type AlertStatus, type Transaction, type Verdict } from "../lib/api";
 import { DEFAULT_FILTERS, serializeFilters } from "../lib/filters";
 import { formatCount, formatMoney, splitTimestamp, titleCase } from "../lib/format";
 
@@ -21,38 +21,73 @@ interface Props {
 /** The alert queue: every flagged purchase, most suspicious first, with its top reasons. */
 export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
   const page = Math.max(1, Number(params.get("page")) || 1);
+  const status = (["open", "reviewed", "all"] as const).find((s) => s === params.get("status")) ?? "open";
   const [load, setLoad] = useState<Load>({ kind: "loading", previous: null });
   const [selected, setSelected] = useState<Transaction | null>(null);
+  const [reload, setReload] = useState(0);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
     setLoad((prev) => ({ kind: "loading", previous: prev.kind === "ready" ? prev.page : null }));
-    const q = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE) });
+    const q = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String((page - 1) * PAGE_SIZE), status });
     api.alerts(q, ctrl.signal).then(
       (p) => setLoad({ kind: "ready", page: p }),
       (err: Error) => !ctrl.signal.aborted && setLoad({ kind: "error", message: err.message }),
     );
     return () => ctrl.abort();
-  }, [page]);
+  }, [page, status, reload]);
 
   const data = load.kind === "ready" ? load.page : load.kind === "loading" ? load.previous : null;
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-  const goto = (p: number) => onParamsChange(new URLSearchParams({ page: String(p) }));
+  const goto = (p: number) => onParamsChange(new URLSearchParams({ page: String(p), status }));
+  const setStatus = (s: AlertStatus) => onParamsChange(new URLSearchParams({ status: s }));
   const close = useCallback(() => setSelected(null), []);
+
+  // Record or undo a verdict, then reload the page so counts and order stay exact.
+  const decide = useCallback(async (id: string, verdict: Verdict | null) => {
+    setActionError(null);
+    try {
+      if (verdict) await api.review(id, verdict);
+      else await api.undoReview(id);
+      setReload((n) => n + 1);
+    } catch (err) {
+      setActionError((err as Error).message);
+    }
+  }, []);
 
   return (
     <>
       <header className="page-head">
         <div>
           <h1>Alerts</h1>
-          <p className="muted">Every purchase the model flagged, highest score first, with its three strongest reasons.</p>
+          <p className="muted">
+            Every purchase the model flagged, highest score first, with its three strongest reasons. Mark each one
+            as fraud or a false alarm; the verdicts feed the reports and the feedback model.
+          </p>
         </div>
-        {data && (
-          <span className="status status--alert">
-            <span className="dot dot--alert" aria-hidden /> {formatCount(data.total)} open
-          </span>
-        )}
+        <div className="segmented" role="tablist" aria-label="Alert status">
+          {(["open", "reviewed", "all"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={status === s}
+              className={status === s ? "seg seg--on" : "seg"}
+              onClick={() => setStatus(s)}
+            >
+              {s === "open" ? "Open" : s === "reviewed" ? "Reviewed" : "All"}
+              {data && s !== "all" && <span className="seg-count">{formatCount(data.counts[s])}</span>}
+            </button>
+          ))}
+        </div>
       </header>
+
+      {actionError && (
+        <div className="card error" role="alert">
+          <strong>Could not save the verdict.</strong> {actionError}
+        </div>
+      )}
 
       {load.kind === "error" && (
         <div className="card error" role="alert">
@@ -62,7 +97,15 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
       {load.kind === "loading" && !data && <div className="card muted">Loading alerts…</div>}
       {data && data.total === 0 && (
         <div className="card muted">
-          No alerts. Train a model with <code>python -m app.ml.cli</code> in <code>backend/</code>.
+          {status === "open" && data.counts.reviewed > 0 ? (
+            "Queue clear: every alert has a verdict."
+          ) : status === "reviewed" ? (
+            "No verdicts yet."
+          ) : (
+            <>
+              No alerts. Train a model with <code>python -m app.ml.cli</code> in <code>backend/</code>.
+            </>
+          )}
         </div>
       )}
 
@@ -91,6 +134,7 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
                   <th>Merchant</th>
                   <th className="col-amount">Amount</th>
                   <th>Top reasons</th>
+                  <th className="col-verdict">Verdict</th>
                 </tr>
               </thead>
               <tbody>
@@ -100,6 +144,7 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
                     alert={a}
                     selected={selected?.transaction_id === a.transaction_id}
                     onSelect={setSelected}
+                    onDecide={decide}
                   />
                 ))}
               </tbody>
@@ -139,7 +184,14 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
   );
 }
 
-function AlertRow({ alert, selected, onSelect }: { alert: Alert; selected: boolean; onSelect: (a: Alert) => void }) {
+interface RowProps {
+  alert: Alert;
+  selected: boolean;
+  onSelect: (a: Alert) => void;
+  onDecide: (id: string, verdict: Verdict | null) => Promise<void>;
+}
+
+function AlertRow({ alert, selected, onSelect, onDecide }: RowProps) {
   const { date, time } = splitTimestamp(alert.timestamp);
   const top = alert.reasons[0]?.contribution ?? 1;
   return (
@@ -182,6 +234,48 @@ function AlertRow({ alert, selected, onSelect }: { alert: Alert; selected: boole
           })}
         </span>
       </td>
+      <td className="col-verdict">
+        <VerdictCell alert={alert} onDecide={onDecide} />
+      </td>
     </tr>
+  );
+}
+
+/** Two buttons while open; the verdict and an undo once reviewed. Clicks don't open the drawer. */
+function VerdictCell({ alert, onDecide }: { alert: Alert; onDecide: RowProps["onDecide"] }) {
+  const [busy, setBusy] = useState(false);
+  const act = (verdict: Verdict | null) => async (e: MouseEvent) => {
+    e.stopPropagation();
+    setBusy(true);
+    await onDecide(alert.transaction_id, verdict);
+    setBusy(false);
+  };
+  const r = alert.review;
+  if (r) {
+    return (
+      <span className="verdict" onClick={(e) => e.stopPropagation()}>
+        <span className={r.verdict === "fraud" ? "verdict-tag verdict-tag--fraud" : "verdict-tag"}>
+          {r.verdict === "fraud" ? "Fraud" : "False alarm"}
+        </span>
+        <span className="cell-sub" title={r.source === "simulated" ? "From the review simulator" : undefined}>
+          {r.source === "simulated" ? "simulated" : r.reviewer}
+        </span>
+        <button type="button" className="link-btn small" onClick={act(null)} disabled={busy}>
+          Undo
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span className="verdict-actions">
+      <button type="button" className="btn btn--small btn--fraud" onClick={act("fraud")} disabled={busy}
+        aria-label={`Confirm ${alert.transaction_id} as fraud`}>
+        Fraud
+      </button>
+      <button type="button" className="btn btn--small" onClick={act("legitimate")} disabled={busy}
+        aria-label={`Mark ${alert.transaction_id} as a false alarm`}>
+        Not fraud
+      </button>
+    </span>
   );
 }

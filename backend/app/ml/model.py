@@ -45,6 +45,9 @@ class AnomalyModel:
     threshold: float = float("inf")
     # Sorted training scores, to turn a score into "higher than X% of training rows".
     reference_scores: np.ndarray = field(default_factory=lambda: np.array([]))
+    # The model run this file belongs to (set when training finishes), so code
+    # that loads the file can check it matches the active run in the database.
+    run_id: str | None = None
 
     @classmethod
     def fit(cls, features: pd.DataFrame, *, columns: tuple[str, ...] = FEATURE_COLUMNS,

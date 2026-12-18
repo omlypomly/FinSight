@@ -6,6 +6,7 @@ import csv
 import io
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import case, func, select
@@ -14,8 +15,9 @@ from sqlalchemy.orm import Session
 from ..db import get_session
 from ..ml.explain import top_reasons
 from ..ml.features import FEATURE_DESCRIPTIONS
-from ..models import AnomalyScore, Customer, Merchant, ModelRun, Transaction
+from ..models import AlertReview, AnomalyScore, Customer, Merchant, ModelRun, Transaction
 from ..schemas import (
+    AlertCounts,
     AlertOut,
     AlertPage,
     AnomalyDetail,
@@ -26,6 +28,7 @@ from ..schemas import (
     DateBounds,
     FeatureValue,
     Reason,
+    ReviewOut,
     TransactionFacets,
     TransactionOut,
     TransactionPage,
@@ -236,6 +239,7 @@ def _baseline(metrics: dict | None) -> dict | None:
 def list_alerts(
     session: Session = Depends(get_session),
     query: TransactionQuery = Depends(transaction_query),
+    status: Literal["open", "reviewed", "all"] = Query("open", description="Review state of the alerts"),
     limit: int = Query(25, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> AlertPage:
@@ -243,28 +247,44 @@ def list_alerts(
 
     Accepts the explorer's filters (search, category, dates, ...); the
     ``flagged`` and sort parameters are ignored because an alert queue is
-    always "flagged, most suspicious first".
+    always "flagged, most suspicious first". ``status`` picks open alerts
+    (no verdict yet, the default), reviewed ones (latest verdict first), or all.
     """
-    where = [*query.where(), AnomalyScore.is_flagged.is_(True)]
-    total = session.scalar(_with_scores(func.count()).where(*where)) or 0
+    def base(*columns):
+        return _with_scores(*columns).outerjoin(
+            AlertReview, AlertReview.transaction_id == Transaction.transaction_id
+        ).where(*query.where(), AnomalyScore.is_flagged.is_(True))
+
+    n_all, n_reviewed = session.execute(
+        base(func.count(), func.count(AlertReview.transaction_id))
+    ).one()
+    state = {"open": AlertReview.transaction_id.is_(None), "reviewed": AlertReview.transaction_id.is_not(None)}
+    cond = [state[status]] if status in state else []
+    total = session.scalar(base(func.count()).where(*cond)) or 0
+    # Open alerts: most suspicious first. Reviewed: latest verdict first, so an
+    # analyst sees (and can undo) what they just did.
+    order = ([AlertReview.reviewed_at.desc()] if status == "reviewed" else []) + [
+        AnomalyScore.score.desc(), Transaction.transaction_id]
     rows = session.execute(
-        _with_scores(Transaction, AnomalyScore)
-        .where(*where)
-        .order_by(AnomalyScore.score.desc(), Transaction.transaction_id)
+        base(Transaction, AnomalyScore, AlertReview)
+        .where(*cond)
+        .order_by(*order)
         .limit(limit)
         .offset(offset)
     ).all()
     metrics = session.scalar(select(ModelRun.metrics).where(ModelRun.is_active.is_(True)))
     baseline = _baseline(metrics)
     items = []
-    for txn, sc in rows:
+    for txn, sc, review in rows:
         reasons = [
             Reason(name=n, description=FEATURE_DESCRIPTIONS.get(n, n), value=sc.features.get(n, 0.0), contribution=v)
             for n, v in top_reasons(sc.contributions or {})
         ]
-        base = _out(txn, sc.score, sc.is_flagged)
-        items.append(AlertOut(**base.model_dump(), percentile=sc.percentile, split=sc.split, reasons=reasons))
-    return AlertPage(total=total, limit=limit, offset=offset,
+        base_out = _out(txn, sc.score, sc.is_flagged)
+        items.append(AlertOut(**base_out.model_dump(), percentile=sc.percentile, split=sc.split, reasons=reasons,
+                              review=ReviewOut.model_validate(review) if review else None))
+    return AlertPage(total=total, limit=limit, offset=offset, status=status,
+                     counts=AlertCounts(open=n_all - n_reviewed, reviewed=n_reviewed),
                      baseline_score=round(baseline["baseline_score"], 4) if baseline else None, items=items)
 
 

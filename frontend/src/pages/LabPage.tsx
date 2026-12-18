@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { PipelineMap } from "../components/PipelineMap";
+import { FeedbackPanel } from "../components/FeedbackPanel";
+import { MonitoringPanel } from "../components/MonitoringPanel";
+import { ScorePanel } from "../components/ScorePanel";
+import { ThresholdTool } from "../components/ThresholdTool";
 import { api, type LabInfo, type ModelInfo, type ModelMetrics } from "../lib/api";
 import { formatCount } from "../lib/format";
 import { FEATURE_SHORT, NODES, PATTERN_LABELS, confusion, pct, type NodeId } from "../lib/lab";
@@ -8,6 +12,16 @@ type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
   | { kind: "ready"; model: ModelInfo | null; lab: LabInfo };
+
+type Tab = "summary" | "diagnostics" | "threshold" | "feedback" | "monitoring" | "score";
+const TAB_LABEL: Record<Tab, string> = {
+  summary: "Summary",
+  diagnostics: "Diagnostics",
+  threshold: "Threshold",
+  feedback: "Feedback",
+  monitoring: "Monitoring",
+  score: "Live scoring",
+};
 
 type SynthKey = "isolation_forest" | "rules_baseline" | "context_free_forest";
 const SYNTH: { key: SynthKey; label: string }[] = [
@@ -26,7 +40,7 @@ export function LabPage() {
   const [hovered, setHovered] = useState<NodeId | null>(null);
   const [board, setBoard] = useState<"synthetic" | "ieee">("synthetic");
   const [matrixModel, setMatrixModel] = useState<SynthKey>("isolation_forest");
-  const [tab, setTab] = useState<"summary" | "diagnostics">("summary");
+  const [tab, setTab] = useState<Tab>("summary");
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +63,7 @@ export function LabPage() {
           </p>
         </div>
         <div className="segmented" role="tablist" aria-label="Lab view">
-          {(["summary", "diagnostics"] as const).map((t) => (
+          {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
             <button
               key={t}
               type="button"
@@ -58,7 +72,7 @@ export function LabPage() {
               className={tab === t ? "seg seg--on" : "seg"}
               onClick={() => setTab(t)}
             >
-              {t === "summary" ? "Summary" : "Diagnostics"}
+              {TAB_LABEL[t]}
             </button>
           ))}
         </div>
@@ -68,7 +82,15 @@ export function LabPage() {
       {state.kind === "error" && <div className="card error">Could not load the lab: {state.message}</div>}
       {state.kind === "ready" && (
         <div className="lab">
-          {tab === "summary" ? (
+          {tab === "feedback" ? (
+            <FeedbackPanel fb={state.model?.metrics.feedback} />
+          ) : tab === "monitoring" ? (
+            <MonitoringPanel />
+          ) : tab === "score" ? (
+            <ScorePanel />
+          ) : tab === "threshold" ? (
+            state.model ? <ThresholdTool model={state.model} /> : <div className="card muted">No model trained yet.</div>
+          ) : tab === "summary" ? (
             <>
               <section className="card lab-map-card" aria-labelledby="map-title">
                 <div className="card-head">

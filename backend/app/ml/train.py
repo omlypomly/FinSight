@@ -38,6 +38,14 @@ from .evaluate import (
 from .explain import DEFAULT_PERMUTATIONS, DEFAULT_TOP_SHARE, Explanations, explain, explanation_agreement
 from .features import FEATURE_COLUMNS, build_features
 from .model import AnomalyModel
+from .threshold import (
+    POLICIES,
+    capacity_threshold,
+    cost_threshold,
+    operating_curve,
+    outcome,
+    threshold_grid,
+)
 
 CONTEXT_FREE_COLUMNS = ("log_amount", "is_online", "is_foreign", "is_round_amount")
 
@@ -64,6 +72,18 @@ class TrainingConfig:
     explain: bool = True
     explain_top_share: float = DEFAULT_TOP_SHARE
     explain_permutations: int = DEFAULT_PERMUTATIONS
+    # How the alert threshold is chosen on validation (see app/ml/threshold.py):
+    # "f1" (best F1), "capacity" (at most alerts_per_day) or "cost" (minimise
+    # review_cost x alerts + fraud dollars missed).
+    threshold_policy: str = "f1"
+    alerts_per_day: float = 10.0
+    review_cost: float = 15.0
+
+    def __post_init__(self) -> None:
+        if self.threshold_policy not in POLICIES:
+            raise ValueError(f"threshold_policy must be one of {POLICIES}")
+        if self.alerts_per_day <= 0 or self.review_cost < 0:
+            raise ValueError("alerts_per_day must be positive and review_cost zero or more")
 
 
 @dataclass
@@ -100,6 +120,15 @@ def _summarise(name: str, scores: np.ndarray, threshold: float, mask: np.ndarray
             category[mask], sub["y"], flagged
         )
     return m
+
+
+def _split_days(split: TimeSplit, timestamps: pd.Series) -> dict[str, float]:
+    """Calendar days covered by validation and test, for alerts-per-day figures."""
+    end = pd.Timestamp(timestamps.max()).normalize() + pd.Timedelta(days=1)
+    return {
+        "validation": float((split.test_start - split.validation_start) / pd.Timedelta(days=1)),
+        "test": float((end - split.test_start) / pd.Timedelta(days=1)),
+    }
 
 
 def train_and_evaluate(
@@ -144,8 +173,17 @@ def train_and_evaluate(
     assert best is not None
     _, model, best_params = best
 
-    # 4. Threshold on validation only.
-    model.threshold = best_f1_threshold(y_val, model.score(val_feats))
+    # 4. Threshold on validation only, by the configured policy. All three
+    # policies are computed and reported, so their trade-offs can be compared.
+    val_scores_best = model.score(val_feats)
+    amounts = tx["amount"].astype(float).to_numpy()
+    days = _split_days(split, tx["timestamp"])
+    candidates_thr = {
+        "f1": best_f1_threshold(y_val, val_scores_best),
+        "capacity": capacity_threshold(val_scores_best, days["validation"], cfg.alerts_per_day),
+        "cost": cost_threshold(y_val, val_scores_best, amounts[masks["validation"]], cfg.review_cost),
+    }
+    model.threshold = candidates_thr[cfg.threshold_policy]
 
     # 5. Score everything and compare with the baselines.
     scores = model.score(features)
@@ -173,6 +211,33 @@ def train_and_evaluate(
             name: _summarise(name, s, thr, masks[split_name], lab, category, detail=split_name == "test")
             for name, (s, thr) in candidates.items()
         }
+
+    y_all = lab["y"].to_numpy()
+    # The grid includes the three policies' own cut-offs, so the Model lab can
+    # show the live threshold exactly rather than the nearest grid point.
+    grid = np.unique(np.concatenate([threshold_grid(scores[masks["validation"] | masks["test"]]),
+                                     list(candidates_thr.values())]))[::-1]
+    metrics["threshold_policy"] = {
+        "policy": cfg.threshold_policy,
+        "alerts_per_day": cfg.alerts_per_day,
+        "review_cost": cfg.review_cost,
+        "days": days,
+        "options": [
+            {
+                "policy": name,
+                "threshold": float(thr),
+                **{part_name: outcome(y_all[masks[part_name]], scores[masks[part_name]], amounts[masks[part_name]],
+                                      thr, days[part_name], cfg.review_cost)
+                   for part_name in ("validation", "test")},
+            }
+            for name, thr in candidates_thr.items()
+        ],
+    }
+    metrics["operating_curve"] = {
+        part_name: operating_curve(y_all[masks[part_name]], scores[masks[part_name]], amounts[masks[part_name]],
+                                   days[part_name], grid)
+        for part_name in ("validation", "test")
+    }
 
     # Isolation Forests are random. Refit the chosen setting with other seeds
     # to show how much the headline number moves by chance alone.
@@ -215,8 +280,10 @@ def train_and_evaluate(
         },
         index=features.index,
     )
+    run_id = f"iforest-{created:%Y%m%d-%H%M%S}"
+    model.run_id = run_id
     return TrainingResult(
-        run_id=f"iforest-{created:%Y%m%d-%H%M%S}",
+        run_id=run_id,
         created_at=created,
         model=model,
         params={"n_estimators": cfg.n_estimators, "random_state": cfg.random_state, **best_params},

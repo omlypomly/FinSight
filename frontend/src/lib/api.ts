@@ -62,18 +62,81 @@ export interface Reason {
   contribution: number;
 }
 
+export type Verdict = "fraud" | "legitimate";
+
+/** An analyst's verdict on one alert. source "simulated" comes from the review simulator. */
+export interface Review {
+  transaction_id: string;
+  verdict: Verdict;
+  note: string | null;
+  reviewer: string;
+  source: "analyst" | "simulated";
+  run_id: string | null;
+  score_at_review: number | null;
+  was_flagged: boolean;
+  reviewed_at: string;
+}
+
 export interface Alert extends Transaction {
   percentile: number;
   split: "warmup" | "train" | "validation" | "test";
   reasons: Reason[];
+  review: Review | null;
 }
+
+export type AlertStatus = "open" | "reviewed" | "all";
 
 export interface AlertPage {
   total: number;
   limit: number;
   offset: number;
+  status: AlertStatus;
+  counts: { open: number; reviewed: number };
   baseline_score: number | null;
   items: Alert[];
+}
+
+export interface ReportPeriod {
+  alerts: number;
+  reviewed: number;
+  open: number;
+  confirmed_fraud: number;
+  false_alarms: number;
+  precision: number | null;
+  confirmed_amount: number;
+  median_hours_to_review: number | null;
+}
+
+export interface ReportBreakdown {
+  category: string | null;
+  top_reason: string | null;
+  description: string | null;
+  reviewed: number;
+  confirmed_fraud: number;
+  false_alarms: number;
+  precision: number | null;
+}
+
+export interface Report {
+  run_id: string | null;
+  totals: ReportPeriod;
+  weeks: (ReportPeriod & { week_start: string })[];
+  missed_fraud: {
+    audited: number;
+    fraud_found: number;
+    rate: number;
+    rate_low: number;
+    rate_high: number;
+    unflagged: number;
+    estimate: number;
+    estimate_low: number;
+    estimate_high: number;
+    implied_recall: number | null;
+  } | null;
+  by_category: ReportBreakdown[];
+  by_reason: ReportBreakdown[];
+  top_merchants: { merchant_name: string; confirmed_fraud: number; amount: number }[];
+  backlog: { open: number; oldest_open: string | null; highest_open_score: number | null };
 }
 
 export interface AnomalyDetail {
@@ -107,6 +170,139 @@ export interface ModelMetrics {
   recall_by_type?: Record<string, { count: number; detected: number; recall: number }>;
 }
 
+/** Counts at each candidate cut-off for one split (no rows, no labels). */
+export interface OperatingCurve {
+  n: number;
+  days: number;
+  positives: number;
+  fraud_amount: number;
+  thresholds: number[]; // descending
+  alerts: number[];
+  true_positives: number[];
+  caught_amount: number[];
+}
+
+export interface PolicyOutcome {
+  alerts: number;
+  alerts_per_day: number;
+  precision: number;
+  recall: number;
+  caught_amount: number;
+  missed_amount: number;
+  cost: number;
+}
+
+export interface ThresholdPolicy {
+  policy: "f1" | "capacity" | "cost";
+  alerts_per_day: number;
+  review_cost: number;
+  days: { validation: number; test: number };
+  options: { policy: "f1" | "capacity" | "cost"; threshold: number; validation: PolicyOutcome; test: PolicyOutcome }[];
+}
+
+export interface RankingResult {
+  pr_auc: number;
+  precision: number;
+  recall: number;
+  recall_by_type: Record<string, { count: number; detected: number; recall: number }>;
+}
+
+export interface FeedbackSummary {
+  alert_budget: number;
+  test_rows: number;
+  test_anomalies: number;
+  model: string;
+  forest_test_pr_auc: number;
+  training_verdicts: Record<string, { verdicts: number; fraud: number; audits: number }>;
+  test: Record<string, RankingResult>;
+  seed_robustness?: { seeds: number; pr_auc: Record<string, { mean: number; min: number; max: number }> };
+  learning_curve: {
+    cutoff: string;
+    alerts_only: { verdicts: number; pr_auc: number | null };
+    alerts_and_audits: { verdicts: number; pr_auc: number | null };
+  }[];
+}
+
+export interface PsiFeature {
+  name: string;
+  psi: number;
+}
+
+export interface MonitoringReport {
+  created_at: string;
+  run_id: string;
+  reference: string;
+  thresholds: { watch: number; action: number };
+  drift: {
+    month: string;
+    n: number;
+    alert_rate: number;
+    mean_score: number;
+    score_psi: number;
+    feature_psi: Record<string, number>;
+    top_features: PsiFeature[];
+    status: "stable" | "watch" | "shift" | "n/a";
+    feature_status: "stable" | "watch" | "shift" | "n/a";
+  }[];
+  backtest: {
+    month: string;
+    trained_through: string;
+    anomalies: number;
+    retrained: { pr_auc: number | null; precision: number; recall: number; flagged: number };
+    frozen: { pr_auc: number | null; precision: number; recall: number; flagged: number };
+  }[];
+  stress: {
+    name: string;
+    factor: number;
+    from: string;
+    normal: StressOutcome;
+    shocked: StressOutcome;
+  }[];
+}
+
+export interface StressOutcome {
+  score_psi: number;
+  top_features: PsiFeature[];
+  alert_rate: number;
+  pr_auc: number | null;
+  precision: number;
+  recall: number;
+}
+
+export interface Merchant {
+  merchant_id: string;
+  name: string;
+  category: string;
+  city: string | null;
+  country: string;
+  online_only: boolean;
+}
+
+export interface ScoreRequest {
+  customer_id: string;
+  merchant_id: string;
+  amount: string;
+  timestamp: string;
+  channel: "online" | "in_store";
+  country: string;
+  explain?: boolean;
+}
+
+export interface ScoreResult {
+  run_id: string;
+  score: number;
+  percentile: number;
+  threshold: number;
+  flagged: boolean;
+  merchant_name: string;
+  category: string;
+  features: FeatureValue[];
+  baseline_score: number | null;
+  contributions: Contribution[] | null;
+  reasons: Reason[];
+  latency_ms: { features: number; score: number; explain: number; total: number };
+}
+
 export interface ModelInfo {
   run_id: string;
   created_at: string;
@@ -123,6 +319,9 @@ export interface ModelInfo {
     selection?: { max_samples: number; max_features: number; validation_pr_auc: number }[];
     seed_stability?: { runs: number; test_pr_auc_mean: number; test_pr_auc_std: number; test_pr_auc_min: number; test_pr_auc_max: number };
     split_sizes?: Record<string, { n: number; positives: number }>;
+    threshold_policy?: ThresholdPolicy;
+    feedback?: FeedbackSummary;
+    operating_curve?: { validation: OperatingCurve; test: OperatingCurve };
     explanations?: {
       baseline_score: number;
       explained_rows: number;
@@ -211,6 +410,37 @@ export async function getJson<T>(
   return (await res.json()) as T;
 }
 
+/** PUT/POST/DELETE with a JSON body. Error messages carry the API's own "detail" when it has one. */
+export async function sendJson<T>(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  fetchImpl: typeof fetch = fetch,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetchImpl(path, {
+      method,
+      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Cannot reach the FinSight API. Is the backend running?");
+  }
+  if (!res.ok) {
+    let detail = `Request to ${path} failed (${res.status})`;
+    try {
+      const err = (await res.json()) as { detail?: unknown };
+      if (typeof err.detail === "string") detail = err.detail;
+      else if (Array.isArray(err.detail) && err.detail[0]?.msg) detail = String(err.detail[0].msg);
+    } catch {
+      // not JSON; keep the generic message
+    }
+    throw new ApiError(detail, res.status);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
 export const api = {
   health: () => getJson<Health>("/api/health"),
   summary: () => getJson<DatasetSummary>("/api/summary"),
@@ -228,4 +458,13 @@ export const api = {
   alerts: (params: URLSearchParams, signal?: AbortSignal) =>
     getJson<AlertPage>(`/api/alerts?${params}`, fetch, signal),
   exportUrl: (params: URLSearchParams) => `/api/transactions/export.csv?${params}`,
+  review: (id: string, verdict: Verdict, note?: string) =>
+    sendJson<Review>("PUT", `/api/alerts/${encodeURIComponent(id)}/review`, { verdict, note: note || null }),
+  undoReview: (id: string) => sendJson<void>("DELETE", `/api/alerts/${encodeURIComponent(id)}/review`),
+  report: () => getJson<Report>("/api/reports/summary"),
+  monitoring: () => getJson<MonitoringReport>("/api/monitoring"),
+  merchants: (q: string, limit = 20) =>
+    getJson<Merchant[]>(`/api/merchants?${new URLSearchParams({ q, limit: String(limit) })}`),
+  score: (body: ScoreRequest) => sendJson<ScoreResult>("POST", "/api/score", body),
+  briefingUrl: (week?: string) => `/api/reports/briefing.md${week ? `?week=${week}` : ""}`,
 };

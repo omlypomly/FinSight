@@ -76,17 +76,23 @@ def shapley_values(model: AnomalyModel, features: pd.DataFrame, baseline: pd.Ser
         p = rng.permutation(d)
         orders += [p, p[::-1]]
     total = np.zeros((n, d))
-    for order in orders:
-        # Stack all d+1 intermediate points for every row, score them in one call.
-        steps = np.empty((d + 1, n, d))
-        cur = np.broadcast_to(base, (n, d)).copy()
-        steps[0] = cur
-        for k, j in enumerate(order, start=1):
-            cur[:, j] = x[:, j]
-            steps[k] = cur
-        s = model.score(pd.DataFrame(steps.reshape(-1, d), columns=cols)).reshape(d + 1, n)
-        deltas = np.diff(s, axis=0)  # (d, n): change when feature order[k] is switched in
-        total[:, order] += deltas.T
+    # Each model call has a fixed overhead (300 trees), so few rows (real-time
+    # scoring) are explained with every order in one call; many rows (training)
+    # one order at a time, to bound memory.
+    group = len(orders) if n * len(orders) * (d + 1) <= 50_000 else 1
+    for g in range(0, len(orders), group):
+        chunk = orders[g:g + group]
+        steps = np.empty((len(chunk), d + 1, n, d))
+        for o, order in enumerate(chunk):
+            cur = np.broadcast_to(base, (n, d)).copy()
+            steps[o, 0] = cur
+            for k, j in enumerate(order, start=1):
+                cur[:, j] = x[:, j]
+                steps[o, k] = cur
+        s = model.score(pd.DataFrame(steps.reshape(-1, d), columns=cols)).reshape(len(chunk), d + 1, n)
+        for o, order in enumerate(chunk):
+            deltas = np.diff(s[o], axis=0)  # (d, n): change when feature order[k] is switched in
+            total[:, order] += deltas.T
     return total / len(orders)
 
 

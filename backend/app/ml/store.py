@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pandas as pd
-from sqlalchemy import Engine, delete, inspect, select, text, update
+from sqlalchemy import Engine, delete, select, update
 
 from ..db import init_db
 from ..models import AnomalyLabel, AnomalyScore, Customer, ModelRun, Transaction
@@ -24,27 +24,14 @@ def load_frames(engine: Engine) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFram
     return tx, customers, labels
 
 
-def _add_missing_columns(engine: Engine) -> None:
-    """Add ``anomaly_scores.contributions`` to databases created before it existed.
-
-    ``create_all`` creates missing tables but never alters existing ones. This
-    one nullable column doesn't justify a migration tool yet; a second schema
-    change should move to Alembic (see the README's limitations).
-    """
-    cols = {c["name"] for c in inspect(engine).get_columns("anomaly_scores")}
-    if "contributions" not in cols:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE anomaly_scores ADD COLUMN contributions JSON"))
-
-
 def save_run(result: TrainingResult, engine: Engine) -> int:
     """Store the run, make it the active one, and replace all stored scores.
 
     Old runs stay in ``model_runs`` as history; only the active run has
     scores, so the explorer never mixes two models' outputs.
     """
-    init_db(engine)  # creates model_runs / anomaly_scores if this database predates them
-    _add_missing_columns(engine)
+    init_db(engine)  # brings databases from older versions up to date
+    result.model.run_id = result.run_id
     features = result.features.round(4)
     contrib: dict[str, dict] = {}
     if result.explanations is not None:

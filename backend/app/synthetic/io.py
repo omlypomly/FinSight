@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sqlalchemy import Engine
 
-from ..db import Base, init_db
+from ..db import init_db, reset_db
 from .generator import SyntheticDataset
 
 _MAX_PARAMS = 30_000
@@ -42,8 +42,9 @@ def load_to_db(ds: SyntheticDataset, engine: Engine, replace: bool = True) -> di
     from .. import models  # noqa: F401  (register tables)
 
     if replace:
-        Base.metadata.drop_all(engine)
-    init_db(engine)
+        reset_db(engine)
+    else:
+        init_db(engine)
     counts = {}
     frames = _frames(ds)
     with engine.begin() as conn:

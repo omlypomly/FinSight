@@ -7,6 +7,7 @@ const NAV = [
   { id: "transactions", label: "Transactions", href: "#/transactions", key: "F2" },
   { id: "alerts", label: "Alerts", href: "#/alerts", key: "F3" },
   { id: "lab", label: "Model lab", href: "#/lab", key: "F4" },
+  { id: "reports", label: "Reports", href: "#/reports", key: "F5" },
 ];
 
 export function Sidebar({ active }: { active: string }) {
@@ -40,9 +41,12 @@ export function Sidebar({ active }: { active: string }) {
 /** The live model's headline numbers, pinned to the bottom of the sidebar. */
 function ModelStatus() {
   const [model, setModel] = useState<ModelInfo | null | "none">(null);
+  const [open, setOpen] = useState<number | null>(null);
 
   useEffect(() => {
     api.model().then(setModel, () => setModel("none"));
+    // Open = flagged and not yet reviewed.
+    api.alerts(new URLSearchParams({ limit: "1" })).then((p) => setOpen(p.counts.open), () => setOpen(null));
   }, []);
 
   if (model === null) return null;
@@ -68,7 +72,7 @@ function ModelStatus() {
         <div>
           <dt>Open alerts</dt>
           <dd>
-            <a href="#/alerts">{formatCount(model.flagged_count)}</a>
+            <a href="#/alerts">{formatCount(open ?? model.flagged_count)}</a>
           </dd>
         </div>
       </dl>
