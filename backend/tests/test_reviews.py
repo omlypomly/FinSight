@@ -128,6 +128,7 @@ def test_simulator_keeps_analyst_verdicts(engine, client):
     item = client.get("/api/alerts", params={"status": "reviewed", "limit": 200}).json()["items"]
     sources = {i["review"]["source"] for i in item}
     assert sources == {"analyst", "simulated"}
+    assert item[0]["transaction_id"] == tid  # latest verdict first
     run_sim(engine, SimConfig(leave_open_days=5))  # rerun replaces simulated rows only
     mine = [i for i in client.get("/api/alerts", params={"status": "reviewed", "limit": 200}).json()["items"]
             if i["transaction_id"] == tid]

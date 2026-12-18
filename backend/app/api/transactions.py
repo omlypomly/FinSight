@@ -248,7 +248,7 @@ def list_alerts(
     Accepts the explorer's filters (search, category, dates, ...); the
     ``flagged`` and sort parameters are ignored because an alert queue is
     always "flagged, most suspicious first". ``status`` picks open alerts
-    (no verdict yet, the default), reviewed ones, or all.
+    (no verdict yet, the default), reviewed ones (latest verdict first), or all.
     """
     def base(*columns):
         return _with_scores(*columns).outerjoin(
@@ -261,10 +261,14 @@ def list_alerts(
     state = {"open": AlertReview.transaction_id.is_(None), "reviewed": AlertReview.transaction_id.is_not(None)}
     cond = [state[status]] if status in state else []
     total = session.scalar(base(func.count()).where(*cond)) or 0
+    # Open alerts: most suspicious first. Reviewed: latest verdict first, so an
+    # analyst sees (and can undo) what they just did.
+    order = ([AlertReview.reviewed_at.desc()] if status == "reviewed" else []) + [
+        AnomalyScore.score.desc(), Transaction.transaction_id]
     rows = session.execute(
         base(Transaction, AnomalyScore, AlertReview)
         .where(*cond)
-        .order_by(AnomalyScore.score.desc(), Transaction.transaction_id)
+        .order_by(*order)
         .limit(limit)
         .offset(offset)
     ).all()

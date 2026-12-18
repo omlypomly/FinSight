@@ -1,4 +1,13 @@
-# Local PostgreSQL for development. Start with:  docker compose up -d db
+# FinSight, all of it:   docker compose up --build    then open http://localhost:8080
+#
+# db    PostgreSQL 16
+# seed  one-shot job: migrate, load the synthetic data, train, simulate verdicts,
+#       evaluate feedback and monitoring. Skips every step that is already done,
+#       so restarts are quick. (First run: about 2 to 3 minutes.)
+# api   FastAPI on :8000, starts once seed has finished
+# web   the React build behind nginx on :8080, forwarding /api to the api
+#
+# For local development run only the database:   docker compose up -d db
 services:
   db:
     image: postgres:16-alpine
@@ -16,5 +25,46 @@ services:
       timeout: 3s
       retries: 10
 
+  seed:
+    build: ./backend
+    # SEED_CUSTOMERS=150 docker compose up ... gives a smaller, faster dataset (CI uses it).
+    command: ["python", "-m", "app.bootstrap", "--customers", "${SEED_CUSTOMERS:-500}"]
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://finsight:finsight@db:5432/finsight
+      MODEL_PATH: /app/artifacts/anomaly_model.joblib
+    volumes:
+      - finsight-artifacts:/app/artifacts
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      CORS_ORIGINS: http://localhost:8080
+    volumes:
+      - finsight-artifacts:/app/artifacts
+    ports:
+      - "8000:8000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   finsight-pgdata:
+  finsight-artifacts:

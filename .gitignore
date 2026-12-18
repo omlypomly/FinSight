@@ -16,3 +16,7 @@ train_identity.csv
 test_transaction.csv
 test_identity.csv
 sample_submission.csv
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
