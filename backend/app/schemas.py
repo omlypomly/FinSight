@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HealthOut(BaseModel):
@@ -145,18 +146,48 @@ class Reason(BaseModel):
     contribution: float
 
 
+class ReviewIn(BaseModel):
+    """An analyst's verdict, as sent by the alert queue."""
+
+    verdict: Literal["fraud", "legitimate"]
+    note: str | None = Field(default=None, max_length=500)
+    reviewer: str = Field(default="analyst", min_length=1, max_length=64, pattern=r"^[\w .@-]+$")
+
+
+class ReviewOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    transaction_id: str
+    verdict: str
+    note: str | None
+    reviewer: str
+    source: str  # analyst | simulated
+    run_id: str | None
+    score_at_review: float | None
+    was_flagged: bool
+    reviewed_at: datetime
+
+
 class AlertOut(TransactionOut):
     """A flagged transaction with the top reasons behind its score."""
 
     percentile: float
     split: str
     reasons: list[Reason]
+    review: ReviewOut | None = None
+
+
+class AlertCounts(BaseModel):
+    open: int
+    reviewed: int
 
 
 class AlertPage(BaseModel):
     total: int
     limit: int
     offset: int
+    status: str
+    counts: AlertCounts  # over the same filters, ignoring status
     baseline_score: float | None
     items: list[AlertOut]
 
@@ -195,3 +226,66 @@ class LabInfo(BaseModel):
     explained_alerts: int
     feature_impact: list[FeatureImpact]
     ieee: dict
+
+
+class ReportPeriod(BaseModel):
+    alerts: int
+    reviewed: int
+    open: int
+    confirmed_fraud: int
+    false_alarms: int
+    precision: float | None
+    confirmed_amount: float
+    median_hours_to_review: float | None
+
+
+class ReportWeek(ReportPeriod):
+    week_start: str  # Monday, YYYY-MM-DD
+
+
+class MissedFraud(BaseModel):
+    """Fraud the model let through, estimated from random audits of unflagged purchases."""
+
+    audited: int
+    fraud_found: int
+    rate: float
+    rate_low: float
+    rate_high: float
+    unflagged: int
+    estimate: int
+    estimate_low: int
+    estimate_high: int
+    implied_recall: float | None
+
+
+class ReportBreakdown(BaseModel):
+    category: str | None = None
+    top_reason: str | None = None
+    description: str | None = None
+    reviewed: int
+    confirmed_fraud: int
+    false_alarms: int
+    precision: float | None
+
+
+class ReportMerchant(BaseModel):
+    merchant_name: str
+    confirmed_fraud: int
+    amount: float
+
+
+class ReportBacklog(BaseModel):
+    open: int
+    oldest_open: str | None
+    highest_open_score: float | None
+
+
+class ReportOut(BaseModel):
+    run_id: str | None
+    totals: ReportPeriod
+    weeks: list[ReportWeek]
+    missed_fraud: MissedFraud | None
+    by_category: list[ReportBreakdown]
+    by_reason: list[ReportBreakdown]
+    top_merchants: list[ReportMerchant]
+    backlog: ReportBacklog

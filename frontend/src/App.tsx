@@ -4,16 +4,17 @@ import { useHashRoute } from "./lib/router";
 import { AlertsPage } from "./pages/AlertsPage";
 import { LabPage } from "./pages/LabPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ReportsPage } from "./pages/ReportsPage";
 import { TransactionsPage } from "./pages/TransactionsPage";
 
-const PAGES = { "/": "overview", "/transactions": "transactions", "/alerts": "alerts", "/lab": "lab" } as const;
-const KEYS: Record<string, string> = { F1: "/", F2: "/transactions", F3: "/alerts", F4: "/lab" };
+const PAGES = { "/": "overview", "/transactions": "transactions", "/alerts": "alerts", "/lab": "lab", "/reports": "reports" } as const;
+const KEYS: Record<string, string> = { F1: "/", F2: "/transactions", F3: "/alerts", F4: "/lab", F5: "/reports" };
 
 export default function App() {
   const [route, navigate] = useHashRoute();
   const page = PAGES[route.path as keyof typeof PAGES] ?? "overview";
 
-  // F1 to F4 switch pages (shown in each link's tooltip).
+  // F1 to F5 switch pages (shown in each link's tooltip).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const path = KEYS[e.key];
@@ -45,6 +46,7 @@ export default function App() {
           )}
           {page === "overview" && <OverviewPage />}
           {page === "lab" && <LabPage />}
+          {page === "reports" && <ReportsPage />}
         </main>
       </div>
     </div>

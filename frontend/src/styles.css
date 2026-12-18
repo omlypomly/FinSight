@@ -2210,3 +2210,128 @@ th.col-amount .sort {
 .lab .up {
   color: var(--accent-text);
 }
+
+/* ------------------------------------------------------------------ */
+/* Milestone 5: verdicts, reports, threshold tool, monitoring, scoring */
+/* ------------------------------------------------------------------ */
+
+.seg-count {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.col-verdict {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.verdict-actions,
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn--small {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.8rem;
+}
+
+.btn--fraud:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.verdict-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  font-size: 0.75rem;
+  color: var(--text-2);
+}
+
+.verdict-tag--fraud {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.reports {
+  display: grid;
+  gap: 20px;
+}
+
+.stat-of {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.briefing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chart {
+  width: 100%;
+  min-height: 260px;
+}
+
+.missed {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 28px;
+  align-items: start;
+}
+
+.missed-text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  max-width: 62ch;
+}
+
+.report-table td,
+.report-table th {
+  padding: 8px 10px;
+}
+
+.precision-bar {
+  display: inline-block;
+  vertical-align: middle;
+  width: 72px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.precision-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.precision-value {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  .missed {
+    grid-template-columns: 1fr 1fr;
+  }
+  .missed-text {
+    grid-column: 1 / -1;
+  }
+}
+
+.report-table th.col-amount {
+  text-align: right;
+}

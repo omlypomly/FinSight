@@ -62,18 +62,81 @@ export interface Reason {
   contribution: number;
 }
 
+export type Verdict = "fraud" | "legitimate";
+
+/** An analyst's verdict on one alert. source "simulated" comes from the review simulator. */
+export interface Review {
+  transaction_id: string;
+  verdict: Verdict;
+  note: string | null;
+  reviewer: string;
+  source: "analyst" | "simulated";
+  run_id: string | null;
+  score_at_review: number | null;
+  was_flagged: boolean;
+  reviewed_at: string;
+}
+
 export interface Alert extends Transaction {
   percentile: number;
   split: "warmup" | "train" | "validation" | "test";
   reasons: Reason[];
+  review: Review | null;
 }
+
+export type AlertStatus = "open" | "reviewed" | "all";
 
 export interface AlertPage {
   total: number;
   limit: number;
   offset: number;
+  status: AlertStatus;
+  counts: { open: number; reviewed: number };
   baseline_score: number | null;
   items: Alert[];
+}
+
+export interface ReportPeriod {
+  alerts: number;
+  reviewed: number;
+  open: number;
+  confirmed_fraud: number;
+  false_alarms: number;
+  precision: number | null;
+  confirmed_amount: number;
+  median_hours_to_review: number | null;
+}
+
+export interface ReportBreakdown {
+  category: string | null;
+  top_reason: string | null;
+  description: string | null;
+  reviewed: number;
+  confirmed_fraud: number;
+  false_alarms: number;
+  precision: number | null;
+}
+
+export interface Report {
+  run_id: string | null;
+  totals: ReportPeriod;
+  weeks: (ReportPeriod & { week_start: string })[];
+  missed_fraud: {
+    audited: number;
+    fraud_found: number;
+    rate: number;
+    rate_low: number;
+    rate_high: number;
+    unflagged: number;
+    estimate: number;
+    estimate_low: number;
+    estimate_high: number;
+    implied_recall: number | null;
+  } | null;
+  by_category: ReportBreakdown[];
+  by_reason: ReportBreakdown[];
+  top_merchants: { merchant_name: string; confirmed_fraud: number; amount: number }[];
+  backlog: { open: number; oldest_open: string | null; highest_open_score: number | null };
 }
 
 export interface AnomalyDetail {
@@ -211,6 +274,37 @@ export async function getJson<T>(
   return (await res.json()) as T;
 }
 
+/** PUT/POST/DELETE with a JSON body. Error messages carry the API's own "detail" when it has one. */
+export async function sendJson<T>(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  fetchImpl: typeof fetch = fetch,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetchImpl(path, {
+      method,
+      headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("Cannot reach the FinSight API. Is the backend running?");
+  }
+  if (!res.ok) {
+    let detail = `Request to ${path} failed (${res.status})`;
+    try {
+      const err = (await res.json()) as { detail?: unknown };
+      if (typeof err.detail === "string") detail = err.detail;
+      else if (Array.isArray(err.detail) && err.detail[0]?.msg) detail = String(err.detail[0].msg);
+    } catch {
+      // not JSON; keep the generic message
+    }
+    throw new ApiError(detail, res.status);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
 export const api = {
   health: () => getJson<Health>("/api/health"),
   summary: () => getJson<DatasetSummary>("/api/summary"),
@@ -228,4 +322,9 @@ export const api = {
   alerts: (params: URLSearchParams, signal?: AbortSignal) =>
     getJson<AlertPage>(`/api/alerts?${params}`, fetch, signal),
   exportUrl: (params: URLSearchParams) => `/api/transactions/export.csv?${params}`,
+  review: (id: string, verdict: Verdict, note?: string) =>
+    sendJson<Review>("PUT", `/api/alerts/${encodeURIComponent(id)}/review`, { verdict, note: note || null }),
+  undoReview: (id: string) => sendJson<void>("DELETE", `/api/alerts/${encodeURIComponent(id)}/review`),
+  report: () => getJson<Report>("/api/reports/summary"),
+  briefingUrl: (week?: string) => `/api/reports/briefing.md${week ? `?week=${week}` : ""}`,
 };
