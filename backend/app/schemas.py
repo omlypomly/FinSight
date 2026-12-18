@@ -289,3 +289,48 @@ class ReportOut(BaseModel):
     by_reason: list[ReportBreakdown]
     top_merchants: list[ReportMerchant]
     backlog: ReportBacklog
+
+
+class ScoreIn(BaseModel):
+    """A payment to score now. Nothing is stored."""
+
+    customer_id: str = Field(min_length=1, max_length=12)
+    merchant_id: str = Field(min_length=1, max_length=12)
+    amount: Decimal = Field(gt=0, le=1_000_000, decimal_places=2)
+    timestamp: datetime
+    channel: Literal["online", "in_store"]
+    country: str = Field(min_length=2, max_length=2, pattern=r"^[A-Za-z]{2}$")
+    explain: bool = True
+
+
+class ScoreLatency(BaseModel):
+    features: float
+    score: float
+    explain: float
+    total: float
+
+
+class ScoreOut(BaseModel):
+    run_id: str
+    score: float
+    percentile: float
+    threshold: float
+    flagged: bool
+    merchant_name: str
+    category: str
+    features: list[FeatureValue]
+    baseline_score: float | None
+    contributions: list[Contribution] | None
+    reasons: list[Reason]
+    latency_ms: ScoreLatency
+
+
+class MerchantOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    merchant_id: str
+    name: str
+    category: str
+    city: str | None
+    country: str
+    online_only: bool
