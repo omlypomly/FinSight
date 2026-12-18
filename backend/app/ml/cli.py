@@ -21,6 +21,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--report", metavar="PATH", help="write a Markdown evaluation report")
     p.add_argument("--model-out", metavar="PATH", default="artifacts/anomaly_model.joblib",
                    help="where to save the fitted model (default: %(default)s)")
+    p.add_argument("--threshold-policy", choices=["f1", "capacity", "cost"], default="f1",
+                   help="how to choose the alert threshold on validation (default: %(default)s)")
+    p.add_argument("--alerts-per-day", type=float, default=10.0,
+                   help="analyst capacity for --threshold-policy capacity (default: %(default)s)")
+    p.add_argument("--review-cost", type=float, default=15.0,
+                   help="dollars of analyst time per alert, for --threshold-policy cost (default: %(default)s)")
     p.add_argument("--no-save", action="store_true", help="evaluate only; leave the database unchanged")
     return p.parse_args(argv)
 
@@ -38,7 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         tx, customers, labels = load_frames(engine)
         result = train_and_evaluate(
-            tx, customers, labels, TrainingConfig(n_estimators=args.trees, random_state=args.seed)
+            tx, customers, labels,
+            TrainingConfig(n_estimators=args.trees, random_state=args.seed, threshold_policy=args.threshold_policy,
+                           alerts_per_day=args.alerts_per_day, review_cost=args.review_cost),
         )
     except ValueError as exc:
         print(f"Cannot train: {exc}", file=sys.stderr)
@@ -50,6 +58,13 @@ def main(argv: list[str] | None = None) -> int:
         t = test[name]
         print(f"  test {name:<20} PR-AUC {t['pr_auc']:.3f}  precision {t['precision']:.1%}  "
               f"recall {t['recall']:.1%}  alerts {t['flagged']:,}")
+
+    tp = result.metrics["threshold_policy"]
+    print(f"  threshold policy {tp['policy']}: {result.model.threshold:.4f}")
+    for o in tp["options"]:
+        t = o["test"]
+        print(f"    {o['policy']:<9} test: {t['alerts_per_day']:.1f} alerts/day  precision {t['precision']:.1%}  "
+              f"recall {t['recall']:.1%}  cost ${t['cost']:,.0f}")
 
     if args.report:
         from .report import write_report

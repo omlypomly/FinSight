@@ -170,6 +170,36 @@ export interface ModelMetrics {
   recall_by_type?: Record<string, { count: number; detected: number; recall: number }>;
 }
 
+/** Counts at each candidate cut-off for one split (no rows, no labels). */
+export interface OperatingCurve {
+  n: number;
+  days: number;
+  positives: number;
+  fraud_amount: number;
+  thresholds: number[]; // descending
+  alerts: number[];
+  true_positives: number[];
+  caught_amount: number[];
+}
+
+export interface PolicyOutcome {
+  alerts: number;
+  alerts_per_day: number;
+  precision: number;
+  recall: number;
+  caught_amount: number;
+  missed_amount: number;
+  cost: number;
+}
+
+export interface ThresholdPolicy {
+  policy: "f1" | "capacity" | "cost";
+  alerts_per_day: number;
+  review_cost: number;
+  days: { validation: number; test: number };
+  options: { policy: "f1" | "capacity" | "cost"; threshold: number; validation: PolicyOutcome; test: PolicyOutcome }[];
+}
+
 export interface ModelInfo {
   run_id: string;
   created_at: string;
@@ -186,6 +216,8 @@ export interface ModelInfo {
     selection?: { max_samples: number; max_features: number; validation_pr_auc: number }[];
     seed_stability?: { runs: number; test_pr_auc_mean: number; test_pr_auc_std: number; test_pr_auc_min: number; test_pr_auc_max: number };
     split_sizes?: Record<string, { n: number; positives: number }>;
+    threshold_policy?: ThresholdPolicy;
+    operating_curve?: { validation: OperatingCurve; test: OperatingCurve };
     explanations?: {
       baseline_score: number;
       explained_rows: number;

@@ -48,6 +48,30 @@ def _explanation_lines(exp: dict | None) -> list[str]:
                     "features were designed with these patterns in mind.", ""]
 
 
+_POLICY_NAMES = {"f1": "best F1", "capacity": "analyst capacity", "cost": "lowest expected cost"}
+
+
+def _policy_lines(tp: dict | None) -> list[str]:
+    if not tp:
+        return []
+    lines = [
+        "## Choosing the alert threshold",
+        "",
+        f"Three policies, each chosen on validation and scored once on test. Capacity: at most "
+        f"{tp['alerts_per_day']:g} alerts a day. Cost: minimise ${tp['review_cost']:g} of analyst time per alert "
+        f"plus the amount of every fraud not alerted. The active policy is **{_POLICY_NAMES[tp['policy']]}**.",
+        "",
+        "| Policy | Threshold | Alerts/day | Precision | Recall | Fraud $ caught | Fraud $ missed | Total cost |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for o in tp["options"]:
+        t = o["test"]
+        lines.append(f"| {_POLICY_NAMES[o['policy']]} | {o['threshold']:.4f} | {t['alerts_per_day']:.1f} | "
+                     f"{_pct(t['precision'])} | {_pct(t['recall'])} | ${t['caught_amount']:,.0f} | "
+                     f"${t['missed_amount']:,.0f} | ${t['cost']:,.0f} |")
+    return lines + [""]
+
+
 def render_report(result: TrainingResult) -> str:
     m = result.metrics
     s = result.split
@@ -112,13 +136,15 @@ def render_report(result: TrainingResult) -> str:
           for r in m["test"]["isolation_forest"]["false_positives_by_category"]),
         "",
         *_explanation_lines(m.get("explanations")),
+        *_policy_lines(m.get("threshold_policy")),
         "## Model selection (validation)",
         "",
         "| max_samples | max_features | Validation PR-AUC |",
         "| ---: | ---: | ---: |",
         *(f"| {r['max_samples']} | {r['max_features']} | {_num(r['validation_pr_auc'])} |" for r in m["selection"]),
         "",
-        f"Chosen: `{result.params}`. Alert threshold (best F1 on validation): {result.model.threshold:.4f}.",
+        f"Chosen: `{result.params}`. Alert threshold ({_POLICY_NAMES.get(m.get('threshold_policy', {}).get('policy', 'f1'))}, "
+        f"chosen on validation): {result.model.threshold:.4f}.",
         "",
         "## Features",
         "",

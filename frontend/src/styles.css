@@ -2335,3 +2335,37 @@ th.col-amount .sort {
 .report-table th.col-amount {
   text-align: right;
 }
+
+.thr-intro {
+  margin: -6px 0 16px;
+  max-width: 80ch;
+  line-height: 1.5;
+}
+
+.thr-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  margin-bottom: 8px;
+}
+
+.thr-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.thr-slider input[type="range"] {
+  width: 200px;
+  accent-color: var(--accent);
+}
+
+.thr-slider strong {
+  min-width: 110px;
+  font-variant-numeric: tabular-nums;
+}
+
+.thr-foot {
+  margin: 14px 0 0;
+  line-height: 1.5;
+}
