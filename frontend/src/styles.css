@@ -2369,3 +2369,144 @@ th.col-amount .sort {
   margin: 14px 0 0;
   line-height: 1.5;
 }
+
+.psi-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.psi-pill--stable {
+  border-color: rgba(29, 122, 74, 0.4);
+  color: var(--ok);
+}
+
+.psi-pill--watch {
+  border-color: rgba(163, 95, 31, 0.4);
+  color: var(--amber);
+}
+
+.psi-pill--shift {
+  border-color: var(--danger);
+  color: #fff;
+  background: var(--danger);
+}
+
+.stress + .stress {
+  margin-top: 14px;
+}
+
+.stress-name {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+  font-weight: 560;
+}
+
+.stress-row {
+  display: grid;
+  grid-template-columns: 110px repeat(4, 1fr);
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-layout {
+  align-items: start;
+}
+
+.score-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 16px;
+}
+
+.score-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+}
+
+.score-form input,
+.score-form select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.score-matches {
+  position: absolute;
+  top: 64px;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 18px rgba(11, 31, 53, 0.08);
+}
+
+.score-matches button {
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.score-matches button:hover {
+  background: var(--accent-soft);
+}
+
+.score-actions {
+  grid-column: 1 / -1;
+}
+
+.score-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.score-verdict {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.score-verdict--flagged {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.score-big {
+  font-family: var(--mono);
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.seg {
+  white-space: nowrap;
+}

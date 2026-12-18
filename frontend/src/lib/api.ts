@@ -200,6 +200,108 @@ export interface ThresholdPolicy {
   options: { policy: "f1" | "capacity" | "cost"; threshold: number; validation: PolicyOutcome; test: PolicyOutcome }[];
 }
 
+export interface RankingResult {
+  pr_auc: number;
+  precision: number;
+  recall: number;
+  recall_by_type: Record<string, { count: number; detected: number; recall: number }>;
+}
+
+export interface FeedbackSummary {
+  alert_budget: number;
+  test_rows: number;
+  test_anomalies: number;
+  model: string;
+  forest_test_pr_auc: number;
+  training_verdicts: Record<string, { verdicts: number; fraud: number; audits: number }>;
+  test: Record<string, RankingResult>;
+  learning_curve: {
+    cutoff: string;
+    alerts_only: { verdicts: number; pr_auc: number | null };
+    alerts_and_audits: { verdicts: number; pr_auc: number | null };
+  }[];
+}
+
+export interface PsiFeature {
+  name: string;
+  psi: number;
+}
+
+export interface MonitoringReport {
+  created_at: string;
+  run_id: string;
+  reference: string;
+  thresholds: { watch: number; action: number };
+  drift: {
+    month: string;
+    n: number;
+    alert_rate: number;
+    mean_score: number;
+    score_psi: number;
+    feature_psi: Record<string, number>;
+    top_features: PsiFeature[];
+    status: "stable" | "watch" | "shift" | "n/a";
+    feature_status: "stable" | "watch" | "shift" | "n/a";
+  }[];
+  backtest: {
+    month: string;
+    trained_through: string;
+    anomalies: number;
+    retrained: { pr_auc: number | null; precision: number; recall: number; flagged: number };
+    frozen: { pr_auc: number | null; precision: number; recall: number; flagged: number };
+  }[];
+  stress: {
+    name: string;
+    factor: number;
+    from: string;
+    normal: StressOutcome;
+    shocked: StressOutcome;
+  }[];
+}
+
+export interface StressOutcome {
+  score_psi: number;
+  top_features: PsiFeature[];
+  alert_rate: number;
+  pr_auc: number | null;
+  precision: number;
+  recall: number;
+}
+
+export interface Merchant {
+  merchant_id: string;
+  name: string;
+  category: string;
+  city: string | null;
+  country: string;
+  online_only: boolean;
+}
+
+export interface ScoreRequest {
+  customer_id: string;
+  merchant_id: string;
+  amount: string;
+  timestamp: string;
+  channel: "online" | "in_store";
+  country: string;
+  explain?: boolean;
+}
+
+export interface ScoreResult {
+  run_id: string;
+  score: number;
+  percentile: number;
+  threshold: number;
+  flagged: boolean;
+  merchant_name: string;
+  category: string;
+  features: FeatureValue[];
+  baseline_score: number | null;
+  contributions: Contribution[] | null;
+  reasons: Reason[];
+  latency_ms: { features: number; score: number; explain: number; total: number };
+}
+
 export interface ModelInfo {
   run_id: string;
   created_at: string;
@@ -217,6 +319,7 @@ export interface ModelInfo {
     seed_stability?: { runs: number; test_pr_auc_mean: number; test_pr_auc_std: number; test_pr_auc_min: number; test_pr_auc_max: number };
     split_sizes?: Record<string, { n: number; positives: number }>;
     threshold_policy?: ThresholdPolicy;
+    feedback?: FeedbackSummary;
     operating_curve?: { validation: OperatingCurve; test: OperatingCurve };
     explanations?: {
       baseline_score: number;
@@ -358,5 +461,9 @@ export const api = {
     sendJson<Review>("PUT", `/api/alerts/${encodeURIComponent(id)}/review`, { verdict, note: note || null }),
   undoReview: (id: string) => sendJson<void>("DELETE", `/api/alerts/${encodeURIComponent(id)}/review`),
   report: () => getJson<Report>("/api/reports/summary"),
+  monitoring: () => getJson<MonitoringReport>("/api/monitoring"),
+  merchants: (q: string, limit = 20) =>
+    getJson<Merchant[]>(`/api/merchants?${new URLSearchParams({ q, limit: String(limit) })}`),
+  score: (body: ScoreRequest) => sendJson<ScoreResult>("POST", "/api/score", body),
   briefingUrl: (week?: string) => `/api/reports/briefing.md${week ? `?week=${week}` : ""}`,
 };

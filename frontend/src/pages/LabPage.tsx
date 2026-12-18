@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { PipelineMap } from "../components/PipelineMap";
+import { FeedbackPanel } from "../components/FeedbackPanel";
+import { MonitoringPanel } from "../components/MonitoringPanel";
+import { ScorePanel } from "../components/ScorePanel";
 import { ThresholdTool } from "../components/ThresholdTool";
 import { api, type LabInfo, type ModelInfo, type ModelMetrics } from "../lib/api";
 import { formatCount } from "../lib/format";
@@ -10,8 +13,15 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; model: ModelInfo | null; lab: LabInfo };
 
-type Tab = "summary" | "diagnostics" | "threshold";
-const TAB_LABEL: Record<Tab, string> = { summary: "Summary", diagnostics: "Diagnostics", threshold: "Threshold" };
+type Tab = "summary" | "diagnostics" | "threshold" | "feedback" | "monitoring" | "score";
+const TAB_LABEL: Record<Tab, string> = {
+  summary: "Summary",
+  diagnostics: "Diagnostics",
+  threshold: "Threshold",
+  feedback: "Feedback",
+  monitoring: "Monitoring",
+  score: "Live scoring",
+};
 
 type SynthKey = "isolation_forest" | "rules_baseline" | "context_free_forest";
 const SYNTH: { key: SynthKey; label: string }[] = [
@@ -72,7 +82,13 @@ export function LabPage() {
       {state.kind === "error" && <div className="card error">Could not load the lab: {state.message}</div>}
       {state.kind === "ready" && (
         <div className="lab">
-          {tab === "threshold" ? (
+          {tab === "feedback" ? (
+            <FeedbackPanel fb={state.model?.metrics.feedback} />
+          ) : tab === "monitoring" ? (
+            <MonitoringPanel />
+          ) : tab === "score" ? (
+            <ScorePanel />
+          ) : tab === "threshold" ? (
             state.model ? <ThresholdTool model={state.model} /> : <div className="card muted">No model trained yet.</div>
           ) : tab === "summary" ? (
             <>
