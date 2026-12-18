@@ -137,9 +137,12 @@ def test_explanations_can_be_switched_off(dataset):
 def client_with_alerts(dataset, result):
     engine = memory_engine()
     load_to_db(dataset, engine)
-    # A database from before explanations existed: the column must be added on save.
+    # A database from before explanations (and Alembic) existed: create_all
+    # tables, no alembic_version and no contributions column. Saving a run must
+    # stamp it at the baseline revision, add the column and run later migrations.
     with engine.begin() as conn:
-        conn.execute(text("DROP TABLE anomaly_scores"))
+        for table in ("alembic_version", "alert_reviews", "monitoring_reports", "anomaly_scores"):
+            conn.execute(text(f"DROP TABLE {table}"))
         conn.execute(text(
             "CREATE TABLE anomaly_scores (transaction_id VARCHAR(16) PRIMARY KEY, run_id VARCHAR(40), score FLOAT, "
             "percentile FLOAT, is_flagged BOOLEAN, split VARCHAR(12), features JSON)"))

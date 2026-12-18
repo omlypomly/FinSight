@@ -130,3 +130,40 @@ class AnomalyScore(Base):
     split: Mapped[str] = mapped_column(String(12))  # warmup | train | validation | test
     features: Mapped[dict] = mapped_column(JSON)
     contributions: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class AlertReview(Base):
+    """An analyst's verdict on one alert: confirmed fraud or a false alarm.
+
+    Reviews belong to the transaction, not to a model run, so they survive
+    retraining: a new model is judged against everything analysts have said
+    so far. ``source`` separates verdicts typed in the UI (``analyst``) from
+    the review simulator (``simulated``, see :mod:`app.ml.review_sim`), which
+    plays the part of an analyst team so the feedback loop can be studied.
+    """
+
+    __tablename__ = "alert_reviews"
+
+    transaction_id: Mapped[str] = mapped_column(
+        ForeignKey("transactions.transaction_id", ondelete="CASCADE"), primary_key=True
+    )
+    verdict: Mapped[str] = mapped_column(String(16), index=True)  # fraud | legitimate
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reviewer: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(16), index=True)  # analyst | simulated
+    # What the model said when the verdict was given, for the audit trail.
+    run_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    score_at_review: Mapped[float | None] = mapped_column(Float, nullable=True)
+    was_flagged: Mapped[bool] = mapped_column(Boolean, default=True)  # False: a random audit of an unflagged row
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class MonitoringReport(Base):
+    """Drift and backtest results for one model run (see :mod:`app.ml.monitor`)."""
+
+    __tablename__ = "monitoring_reports"
+
+    report_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("model_runs.run_id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    payload: Mapped[dict] = mapped_column(JSON)
