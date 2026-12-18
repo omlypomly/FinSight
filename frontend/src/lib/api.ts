@@ -215,6 +215,7 @@ export interface FeedbackSummary {
   forest_test_pr_auc: number;
   training_verdicts: Record<string, { verdicts: number; fraud: number; audits: number }>;
   test: Record<string, RankingResult>;
+  seed_robustness?: { seeds: number; pr_auc: Record<string, { mean: number; min: number; max: number }> };
   learning_curve: {
     cutoff: string;
     alerts_only: { verdicts: number; pr_auc: number | null };

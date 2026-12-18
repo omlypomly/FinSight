@@ -26,6 +26,15 @@
 
 PR-AUC is used instead of accuracy because fraud is rare: a model that flags nothing is 99% "accurate" on the synthetic data. All splits are chronological (train on the past, test on the future), and the test period is scored once. For 94% of flagged synthetic test anomalies, the explanation's top reason matches the injected pattern.
 
+**Running it like a fraud team** ([details](#running-it-like-a-fraud-team)):
+
+| Question | Answer (synthetic test months) |
+| --- | --- |
+| What does the F1 threshold cost? | It leaves **$153,078** of fraud unalerted. Capping analysts at 10 alerts a day leaves $18,898; minimising $15 per review plus missed dollars leaves $4,878, at 13.7 alerts a day |
+| Do analyst verdicts beat the unsupervised model? | Only with random audits: **0.90 to 0.93** PR-AUC over 5 simulated analyst teams (forest 0.899). Verdicts on alerts alone give 0.63 to 0.85, because of selection bias |
+| Would we notice if the data broke? | A units bug (amounts sent in cents) shows up at once: score PSI **6.3**, alert rate 0.8% to 6.0%. 30% inflation barely registers, because every amount feature is relative |
+| Can it score a payment live? | Yes: **59 ms** median with a full Shapley explanation, and live scores match the batch scores exactly (same feature code) |
+
 ## Key features
 
 <table>
@@ -39,6 +48,30 @@ Every flagged purchase, highest score first, tagged with the three features that
 <b>"Why this score" (Shapley values)</b><br>
 Each score is split into one contribution per feature, starting from a typical purchase. The parts add up exactly to the score.<br><br>
 <img src="docs/images/anomaly.png" alt="Anomaly assessment panel: contributions from a typical purchase to this one">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>Analyst verdicts and the reporting centre</b><br>
+Confirm or dismiss each alert. The Reports page turns verdicts into weekly precision, fraud dollars caught, the open backlog and an estimate of missed fraud from random audits, with a downloadable weekly briefing.<br><br>
+<img src="docs/images/reports.png" alt="Reports: weekly alerts and verdicts, confirmed precision and the missed-fraud estimate">
+</td>
+<td width="50%" valign="top">
+<b>Threshold by capacity or cost</b><br>
+Choose how many alerts analysts can handle, or what a review costs, and see precision, recall and fraud dollars missed on the test months.<br><br>
+<img src="docs/images/lab-threshold.png" alt="Threshold tool: precision and recall against alerts per day, with the chosen cut-off">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<b>Monitoring: drift, backtest, stress tests</b><br>
+Population Stability Index for the score and every feature by month, a rolling monthly retrain against the frozen model, and two what-ifs (<a href="docs/images/lab-feedback.png">feedback loop</a>).<br><br>
+<img src="docs/images/lab-monitoring.png" alt="Monitoring: PSI by month with watch and shift bands, backtest and stress tests">
+</td>
+<td width="50%" valign="top">
+<b>Live scoring</b><br>
+Score any payment against the customer's history up to that moment, with its Shapley breakdown and server latency.<br><br>
+<img src="docs/images/lab-scoring.png" alt="Live scoring form and the score's explanation">
 </td>
 </tr>
 <tr>
@@ -60,7 +93,8 @@ Search, filters, sorting and CSV export over 119k transactions, with a risk colu
 - **No leaks from the future.** All 15 behavioural features are causal: a purchase only sees that customer's earlier purchases. A test adds a later transaction and checks that no earlier feature changes, and it caught a real leak during development.
 - **Labels kept away from the model.** Ground-truth labels live in their own table that the API never exposes, and a test checks that the unsupervised model gives identical scores with the labels removed.
 - **Baselines and failures reported.** Every model is compared with random ranking and a rule baseline, and the weak spots (amount spikes, travel false alarms, features that add nothing on real data) are documented, not hidden.
-- **Tested.** 104 backend and 32 frontend tests; CI loads a dataset into a real PostgreSQL service and trains the model on it.
+- **No training/serving skew.** Live scoring runs the exact feature code used in training, and a test checks live scores equal the stored batch scores.
+- **Tested.** 180 backend tests, 60 frontend unit tests and 7 Playwright browser tests. CI loads a dataset into a real PostgreSQL service, trains the model, checks the Alembic migrations match the models, then starts the whole Docker stack and clicks through it.
 
 ## The research story: 0.90 → 0.06 → 0.51
 
@@ -72,7 +106,76 @@ Search, filters, sorting and CSV export over 119k transactions, with a risk colu
 
 Full write-ups: [external validation](docs/external-validation.md), [synthetic evaluation report](docs/model-evaluation.md), [IEEE-CIS forest report](docs/ieee-cis-validation.md), [supervised model report](docs/ieee-cis-supervised.md).
 
-**Contents:** [Methodology](#synthetic-data-methodology) · [Anomaly detection](#anomaly-detection) · [Limitations](#limitations) · [Architecture](#architecture) · [Getting started](#getting-started) · [API](#api) · [Transaction explorer](#transaction-explorer) · [Interface details](#interface-details) · [Feature status](#feature-status) · [Roadmap](#roadmap)
+**Contents:** [Running it like a fraud team](#running-it-like-a-fraud-team) · [Methodology](#synthetic-data-methodology) · [Anomaly detection](#anomaly-detection) · [Limitations](#limitations) · [Architecture](#architecture) · [Getting started](#getting-started) · [API](#api) · [Transaction explorer](#transaction-explorer) · [Interface details](#interface-details) · [Feature status](#feature-status) · [Roadmap](#roadmap)
+
+## Running it like a fraud team
+
+Milestones 1 to 4 built a detector and measured it against hidden labels. A bank's fraud team works differently: analysts review alerts, the truth arrives only through their verdicts, staff time is limited, and the model has to keep working for months after training. Milestone 5 adds those parts. Every number below comes from the default dataset; the full reports are [feedback-loop.md](docs/feedback-loop.md), [monitoring.md](docs/monitoring.md) and the threshold section of [model-evaluation.md](docs/model-evaluation.md).
+
+### Analyst verdicts and the reporting centre
+
+Each alert in the queue has **Fraud** and **Not fraud** buttons (`PUT /api/alerts/{id}/review`, undo with `DELETE`). Verdicts live in their own `alert_reviews` table, apart from the hidden ground truth, and survive retraining because they belong to the transaction, not to a model run.
+
+There are no real analysts, so `python -m app.ml.review_sim` simulates a team: up to 25 alerts a day, highest score first (a backlog carries over), a 5% chance of waving real fraud through, a 0.2% chance of wrongly confirming a normal purchase, and **10 random audits a day** of purchases the model did *not* flag. Simulated verdicts are marked `simulated` and never overwrite one typed in the UI. Fraud-detection research uses the same approach when real feedback isn't available.
+
+The **Reports** page uses only what a team could actually measure: alerts, verdicts and audits, never the hidden labels. Confirmed precision is easy (83% of reviewed alerts were fraud). Recall is not, because nobody looks at what the model let through. The audits fix that: the fraud rate among audited purchases, times the number of unflagged purchases, estimates the fraud that slipped past, with a 95% Wilson interval because audits are few.
+
+| Simulated team (seed) | Audit fraud found | Estimated missed | 95% interval | True missed (hidden labels) |
+| --- | ---: | ---: | --- | ---: |
+| 0 | 8 of 1,740 | 516 | 262 to 1,016 | 262 |
+| 1 | 6 of 1,740 | 387 | 178 to 843 | 262 |
+| 2 | 13 of 1,740 | 839 | 491 to 1,431 | 262 |
+| 3 | 7 of 1,740 | 452 | 219 to 930 | 262 |
+
+The estimate is honest about its uncertainty but **biased upwards**: with only 0.23% of unflagged purchases being fraud, a 0.2% analyst error rate on audits produces about as many false "fraud" verdicts as real ones. That is a real lesson about measuring rare events, and why banks double-check audit findings. `GET /api/reports/briefing.md` downloads a one-page weekly briefing in Markdown.
+
+### Choosing the threshold by capacity or cost
+
+The original threshold maximised F1, which treats a missed fraud and a false alarm as equally bad and ignores how many alerts people can work. Training now reports three policies, each chosen on the validation month and measured once on the test months (`app/ml/threshold.py`):
+
+| Policy (chosen on April) | Alerts a day | Precision | Recall | Fraud $ missed | Total cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Best F1 (live default) | 5.0 | 92.5% | 79.1% | $153,078 | $157,668 |
+| Capacity: at most 10 alerts a day | 9.2 | 57.4% | 90.5% | $18,898 | $27,358 |
+| Cost: $15 per review + every missed dollar | 13.7 | 40.0% | 93.3% | $4,878 | **$17,388** |
+
+F1 looks best on paper and is the most expensive policy by far, because the frauds it misses include large amount spikes. Training stores an **operating curve** (alert, true-positive and dollar counts at about 160 cut-offs) so the Model lab's Threshold tab can redo the choice in the browser for any capacity or review cost, without labels or transactions leaving the server. `python -m app.ml.cli --threshold-policy capacity --alerts-per-day 10` makes a choice live.
+
+### Learning from the verdicts (feedback loop)
+
+`python -m app.ml.feedback` trains a small gradient-boosting model (scikit-learn's `HistGradientBoostingClassifier`, settings fixed in advance) on the verdicts given **before** the test period, with the analysts' mistakes included, and scores the test months once against the hidden truth. It repeats this with 5 simulated analyst teams to show the spread.
+
+| Ranking (test PR-AUC) | Mean | Range over 5 teams |
+| --- | ---: | --- |
+| Isolation Forest (no labels) | 0.899 | 0.899 |
+| Supervised, verdicts on alerts only | 0.778 | 0.626 to 0.847 |
+| Supervised, verdicts on alerts + random audits | 0.919 | 0.902 to 0.934 |
+| Same, without the forest score as an input | 0.937 | 0.929 to 0.944 |
+| Rank blend of the supervised model and the forest | 0.930 | 0.919 to 0.935 |
+
+The interesting row is the second. Trained only on alert verdicts, the model only ever sees purchases the forest already found suspicious, so it learns to tell fraud from false alarms *within the alerts* and has no idea what the other 99% of purchases look like. This is **selection bias**, the classic trap of feedback loops, and its learning curve can even go down as verdicts pile up. A few random audits a day show the model what normal looks like and fix it. The caveat: the test months contain the same five patterns the analysts already labelled, which flatters every supervised model. A new fraud pattern would have no verdicts yet, which is what the unsupervised forest is for, and why the blend keeps it.
+
+### Monitoring: drift, backtest and stress tests
+
+`python -m app.ml.monitor` produces what model-risk rules such as OSFI's guideline E-23 expect for a model in use: evidence that it still fits the data. It stores a report in `monitoring_reports` (served by `/api/monitoring`).
+
+- **Drift without labels.** The Population Stability Index (PSI) compares each month's distribution of the score and of every feature with the training period, in bins cut at the training deciles. Below 0.1 is stable, 0.1 to 0.25 worth watching, above 0.25 a shift. The score stays stable after January (0.001 to 0.037), but `merchant_is_new` drifts steadily to 0.25 by June. Nothing changed in the world: as customers build up history, fewer purchases are at a merchant they have never used. The features drift on their own, which argues for retraining on a schedule even when the score looks fine.
+- **Rolling backtest.** Each month the forest is refitted on everything before the previous month, which sets its threshold, then scored once. On this stationary data a monthly retrain matches the frozen model (May 0.903 vs 0.903, June 0.899 vs 0.893), so retraining is cheap insurance, not a fix for a problem that exists here.
+- **Stress tests.** The synthetic data never drifts by itself, so two what-ifs check the monitor would notice:
+
+| From 1 May | Score PSI | Alert rate | Precision | PR-AUC |
+| --- | ---: | ---: | ---: | ---: |
+| As generated | 0.03 | 0.8% | 92.5% | 0.899 |
+| Inflation: every amount +30% | 0.03 | 0.8% | 91.4% | 0.870 |
+| Pipeline bug: amounts sent in cents (×100) | **6.27** | **6.0%** | 12.6% | 0.624 |
+
+Inflation barely registers because the amount features are ratios to the customer's own history. The units bug is caught on the first day by the score PSI and the alert rate, long before anyone could count the extra false alarms.
+
+### Real-time scoring
+
+`POST /api/score` takes one payment (customer, merchant, amount, time, channel, country) and returns its score, whether it would raise an alert, the top reasons and the full Shapley breakdown. Nothing is stored. The risk with a live endpoint is **training/serving skew**: a second, slightly different feature implementation that feeds the model inputs it never saw in training. FinSight has no second implementation. It reads the customer's earlier debits with one indexed query, appends the new payment, runs the same `build_features` as training and keeps the last row, which works because every feature is causal. A test scores stored purchases this way and checks they get exactly their batch scores.
+
+`python -m app.ml.realtime` measures it on 300 stored purchases: **59 ms median, 74 ms p95** with an explanation and 37 ms without, and a maximum difference from the batch scores of 0. Explaining one payment used to take 380 ms, because the Shapley code called the 300-tree forest once per feature order; for a single row it now scores all 24 orders in one call. Only purchases before the payment's time count as history, so any moment can be replayed.
 
 ## Synthetic data methodology
 
@@ -250,25 +353,27 @@ This is a sanity check, not proof: the features were designed with these pattern
 - **Scores, not labels, in the API.** `anomaly_scores` holds model output only, in its own table. The list, detail and export responses gain `anomaly_score` and `flagged`; tests still check that no label column or anomaly type name appears anywhere in a response.
 - **Every run is kept.** `model_runs` stores each run's settings, split, threshold and metrics. Only the active run has scores, so the explorer never mixes two models.
 - **Feature values are stored with each score**, so the detail panel can show what the model saw without recomputing a customer's whole history. Amber values in that list are a display rule (far from the customer's history); the "why this score" bars above them are the model's actual reasons.
-- **Explanations are stored, not computed on request.** The API never loads the model file, so serving stays fast and simple. The cost is a nullable `contributions` column; `save_run` adds it to databases created before it existed.
-- **One new dependency**, scikit-learn (which brings joblib for saving the model).
+- **Explanations are stored for the batch, computed for live payments.** The alert queue reads stored explanations, so it never loads the model. Only `POST /api/score` loads the model file, checks it belongs to the active run (a stale file gives a 503, not wrong scores), and caches it.
+- **Schema changes go through Alembic.** `app/migrations/` holds a baseline revision and one per change since. Databases created before Alembic are stamped at the baseline and upgraded in place, and a test checks the migrations build exactly the schema the models describe.
+- **Dependencies:** scikit-learn (which brings joblib) for the models, and Alembic for migrations. Playwright is a development dependency for the browser tests.
 
 ## Limitations
 
 - The anomaly patterns are designed by hand. A model that detects them well has learned these five patterns, not real-world fraud, which is more varied and changes over time. **A PR-AUC of 0.90 here does not carry over to real data:** on the IEEE-CIS fraud dataset the same pipeline scores 0.06 (random: 0.034), and a supervised model that uses Vesta's own columns and labels reaches 0.51. It shows that the pipeline, features and evaluation work, not that this is a production fraud model.
 - The features were designed by someone who knew which patterns were injected. That is a form of optimistic bias that a real team would not get; it is why the context-free comparison and the per-type failures matter more than the headline number.
-- The alert threshold maximises F1 on April. A bank would instead set it from analyst capacity (for example, 50 alerts a day) and the cost of a missed fraud versus a false alarm.
+- The live threshold still maximises F1 by default, to keep the headline numbers comparable with earlier milestones. The capacity and cost policies are one flag away, and the README shows why a bank would pick one of them.
+- The analysts are simulated. Their mistakes are random and independent, while real analysts make correlated mistakes (a convincing fraud fools everyone) and get tired. The cost policy counts a missed fraud as its dollar amount, which undervalues card-testing charges of a few dollars that usually come before a large fraud.
+- The feedback model is an offline experiment, not the live ranking. It beats the forest here partly because the test months contain the same five patterns analysts already labelled.
 - The supervised IEEE-CIS model is an offline experiment: it is not in the API or the explorer, because its best inputs (Vesta's anonymised columns) have no equivalent in FinSight's synthetic schema. It also needs labels, which in a real bank arrive weeks late through chargebacks.
-- The model is trained once on a fixed window. Spending drifts (holidays, new merchants), so production would retrain on a schedule and monitor the score distribution.
-- Scores are computed in a batch for the stored dataset. There is no endpoint that scores a new payment in real time, although the causal features would allow one.
-- The model file is saved with joblib (pickle). Only load model files you created yourself.
+- The model is trained once on a fixed window. Monitoring now measures drift and a backtest shows what monthly retraining would give, but retraining is not scheduled automatically.
+- Live scoring reads the customer's history from PostgreSQL on every call (about 35 ms of the 59). A production system would keep running per-customer aggregates in a fast store instead of recomputing them. Two purchases by one customer in the same second are ordered by id in batch but not live, a rare edge case the parity test skips.
+- The model file is saved with joblib (pickle), and the API loads it for live scoring. Only use model files you created yourself.
 - All amounts are in CAD, including foreign purchases (treated as already converted). Timestamps are naive local times with no time zones.
 - Customers are independent: there are no shared cards, households or fraud rings.
 - Loading uses pandas `to_sql` (about 30 seconds for the default dataset). PostgreSQL `COPY` would be much faster for larger datasets.
-- Tables are created with SQLAlchemy `create_all`. The ML tables were added the same way; further schema changes should move to Alembic migrations.
 - Search is substring matching, not fuzzy or full-text search, so a typo such as "cofee" finds nothing. Searches of one or two characters can't use the trigram index and take about 100 ms.
 - CSV export is capped at 50,000 rows and built in memory. The `X-Truncated` header says when the cap was hit.
-- There is no authentication. Anyone who can reach the API can read every synthetic transaction.
+- There is no authentication. Anyone who can reach the API can read every synthetic transaction and record or delete verdicts; the reviewer name is whatever the client sends. A real deployment would put sign-in in front of the API and take the reviewer from it.
 
 ## Architecture
 
@@ -292,13 +397,19 @@ backend/
     config.py            settings from environment variables
     db.py                SQLAlchemy engine, session dependency
     models.py            tables: customers, merchants, transactions, anomaly_labels,
-                         model_runs, anomaly_scores
-    schemas.py           Pydantic response models
+                         model_runs, anomaly_scores, alert_reviews, monitoring_reports
+    schemas.py           Pydantic request and response models
+    reporting.py         reporting centre: weekly stats, missed-fraud estimate, Markdown briefing
+    bootstrap.py         one command from empty database to working app (used by docker compose)
+    migrations/          Alembic environment and revisions (0001 baseline, 0002 reviews, 0003 monitoring)
     api/
       health.py          liveness and database check
       filters.py         shared filter/sort parameters and validation
       transactions.py    list, facets, export, detail, anomaly detail and summary endpoints
-      model.py           active model, settings and evaluation summary
+      model.py           active model, evaluation summary, lab aggregates, monitoring report
+      reviews.py         record and undo analyst verdicts
+      reports.py         reporting centre and weekly briefing
+      scoring.py         real-time scoring and merchant lookup
     ml/
       features.py        causal per-customer behavioural features
       evaluate.py        time-based split, PR-AUC/precision/recall, per-type and per-event recall
@@ -310,6 +421,11 @@ backend/
       report.py          Markdown evaluation report
       ieee_cis.py        external validation on the IEEE-CIS fraud dataset (local data only)
       ieee_supervised.py supervised fraud model on IEEE-CIS, with the Isolation Forest as an input
+      threshold.py       capacity and cost threshold policies, operating curves
+      review_sim.py      simulated analyst team (capacity, mistakes, random audits)
+      feedback.py        supervised models trained on verdicts, compared with the forest
+      monitor.py         PSI drift, rolling backtest, stress tests
+      realtime.py        score one payment with the training feature code; latency benchmark
       cli.py             command-line entry point
     synthetic/
       catalog.py         personas, categories, cities, fictional merchants
@@ -317,23 +433,38 @@ backend/
       anomalies.py       labelled anomaly injection
       io.py              CSV export and database loading
       cli.py             command-line entry point
-  tests/                 pytest suite (generator, IO, API, ML pipeline)
+  tests/                 pytest suite (generator, IO, API, ML pipeline, migrations, reviews, monitoring, scoring)
+  Dockerfile             image for the API and the seed job
 frontend/
   src/
-    pages/               Overview, Transactions and Alerts pages
-    components/          status strip, filter bar, table, pagination, detail drawer, anomaly panel with explanations, model card
-    lib/                 typed API client, filter/URL state, hash router, formatting, feature wording
-docker-compose.yml       local PostgreSQL
+    pages/               Overview, Transactions, Alerts, Model lab and Reports pages
+    components/          filter bar, tables, drawer, anomaly panel, model card, threshold tool,
+                         feedback, monitoring and live-scoring panels, Plotly wrapper
+    lib/                 typed API client, filter/URL state, hash router, formatting, threshold and report helpers
+  e2e/                   Playwright browser tests against the running stack
+  Dockerfile, nginx.conf React build served by nginx, /api forwarded to the API
+docker-compose.yml       the whole stack: db, seed, api, web
+docs/feedback-loop.md    generated report: supervised models trained on analyst verdicts
+docs/monitoring.md       generated report: drift, backtest and stress tests
 docs/model-evaluation.md generated evaluation report for the current model
 docs/ieee-cis-validation.md      generated report for the IEEE-CIS external validation
 docs/ieee-cis-supervised.md      generated report for the supervised IEEE-CIS model
 docs/external-validation.md      what the IEEE-CIS results mean, and their caveats
-.github/workflows/ci.yml backend tests, Postgres load and training, frontend tests and build
+.github/workflows/ci.yml backend tests, Postgres load, training and alembic check; frontend tests and build;
+                         the Docker stack with Playwright
 ```
 
 ## Getting started
 
-Requirements: Python 3.11+, Node 20+, and Docker (or any PostgreSQL 16 server).
+**Everything, one command** (needs only Docker):
+
+```bash
+docker compose up --build    # first start takes about 2.5 minutes; then open http://localhost:8080
+```
+
+The `seed` job migrates the database, loads the synthetic data, trains the model, simulates analyst verdicts and runs the feedback and monitoring reports. It skips every step that is already done, so later starts take seconds. `SEED_CUSTOMERS=150 docker compose up --build` makes a smaller dataset. The API is also on `http://localhost:8000/docs`.
+
+**For development** (hot reload): Python 3.11+, Node 20+, and Docker or any PostgreSQL 16 server.
 
 ```bash
 # 1. Database
@@ -345,7 +476,10 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements-dev.txt
 cp .env.example .env    # defaults already match docker compose
 python -m app.synthetic.cli --load-db --csv ../data/synthetic
-python -m app.ml.cli --report ../docs/model-evaluation.md   # train, evaluate, store scores (~30 s)
+python -m app.ml.cli --report ../docs/model-evaluation.md   # train, evaluate, store scores (~50 s)
+python -m app.ml.review_sim                                 # simulated analyst verdicts (optional)
+python -m app.ml.feedback --report ../docs/feedback-loop.md # learn from verdicts (optional)
+python -m app.ml.monitor --report ../docs/monitoring.md     # drift, backtest, stress tests (optional)
 uvicorn app.main:app --reload    # http://localhost:8000/docs
 
 # 3. Frontend (new terminal)
@@ -354,7 +488,7 @@ npm install
 npm run dev    # http://localhost:5173
 ```
 
-`DATABASE_URL` defaults to `postgresql+psycopg://finsight:finsight@localhost:5432/finsight`. Export a different value to use another server.
+Or run `python -m app.bootstrap` instead of the five `python -m` lines. `DATABASE_URL` defaults to `postgresql+psycopg://finsight:finsight@localhost:5432/finsight` and `MODEL_PATH` to `artifacts/anomaly_model.joblib`. Every command migrates the schema first; `alembic upgrade head` (from `backend/`) does it on its own.
 
 ### Generator options
 
@@ -369,12 +503,13 @@ python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30
 ### Tests
 
 ```bash
-cd backend && pytest          # 104 tests: generator, IO, CLI, API, explorer, ML pipeline
-cd frontend && npm test       # 32 tests: filter/URL state, routing, formatting, API client, feature wording
+cd backend && pytest          # 180 tests: generator, IO, API, ML pipeline, migrations, reviews, thresholds, feedback, monitoring, scoring
+cd frontend && npm test       # 60 tests: filter/URL state, routing, formatting, API client, threshold and report helpers
 cd frontend && npm run build  # type check + production build
+docker compose up --build --wait && cd frontend && npx playwright install chromium && npm run e2e   # 7 browser tests
 ```
 
-The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service and trains the model on it.
+The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service, trains the model, runs `alembic check`, and runs the browser tests against the Docker stack.
 
 ## API
 
@@ -388,9 +523,16 @@ The backend tests use in-memory SQLite so they run without a database server. CI
 | GET | `/api/transactions/{id}` | One transaction, 404 if missing |
 | GET | `/api/transactions/{id}/anomaly` | The active model's score, percentile, flag, threshold, feature values and, for the top 5% of scores, each feature's contribution to the score (`scored: false` with a reason for credits or before training) |
 | GET | `/api/daily` | Daily debit series: spend, purchase count, flagged count and mean anomaly score per day (mean score is null before training); `exclude` leaves out categories, repeatable |
-| GET | `/api/alerts` | Flagged transactions, highest score first, each with its top three reasons (accepts the list's filters, `limit` 1 to 200, `offset`) |
+| GET | `/api/alerts` | Flagged transactions with their top three reasons and verdict. `status=open` (default, highest score first), `reviewed` (latest verdict first) or `all`; accepts the list's filters, `limit` 1 to 200, `offset`. `counts` gives open and reviewed totals |
+| PUT | `/api/alerts/{id}/review` | Record or replace a verdict: `{"verdict": "fraud" \| "legitimate", "note"?, "reviewer"?}`. 409 for unscored rows |
+| DELETE | `/api/alerts/{id}/review` | Undo a verdict (the alert reopens) |
+| GET | `/api/reports/summary` | Reporting centre: totals, weekly series, confirmed precision, missed-fraud estimate from audits, breakdowns by reason, category and merchant |
+| GET | `/api/reports/briefing.md` | One-page Markdown briefing for a week (`week=YYYY-MM-DD`, a Monday; default the latest) |
+| POST | `/api/score` | Score one new payment live with reasons and latency; nothing stored. 404 for an unknown customer or merchant, 503 without a usable model file |
+| GET | `/api/merchants` | Merchant lookup for the scoring form (`q`, `limit`) |
+| GET | `/api/monitoring` | Latest drift, backtest and stress-test report for the active model (404 before `python -m app.ml.monitor`) |
 | GET | `/api/lab` | Model lab aggregates: mean Shapley impact per feature over the active run's alerts, and the IEEE-CIS summary (no per-transaction data) |
-| GET | `/api/model` | The active model: settings, data split, flagged count and validation/test metrics (404 before training) |
+| GET | `/api/model` | The active model: settings, data split, flagged count, validation/test metrics, threshold policies, operating curves and the feedback summary (404 before training) |
 
 Interactive docs are at `http://localhost:8000/docs`.
 
@@ -441,11 +583,11 @@ The **Transactions** page (`#/transactions`) is built for working through a larg
 
 **The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average and a shaded normal range (a ±2σ band on log spend), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
 
-**Design.** A light theme in the RBC palette, made for the RBC Embark application: RBC blue (`#005DAA`) for the system's own state (links, selection, the live model, the primary chart series), a deep navy sidebar, and RBC yellow (`#FFD200`) only as a small highlight (the current-page marker and the brand rule), never as a data colour. Risk (alerts, flagged rows, alert bars) is a muted ochre rather than a loud red, and a darker amber marks values the explanation panel calls unusual. FinSight borrows the colours only, not RBC's name or logo. There are no glows, gradients, pulsing dots or count-up numbers: depth comes from white cards on a pale grey page and a hairline border, and numbers appear at their real value straight away. Headline figures sit in one strip divided by hairlines rather than four separate boxes. Charts follow the same rules: thin solid lines, a pale blue band for the normal range, the 20-day average in grey and nothing animated. Every page has one title, one line of context and the content; the model's headline numbers sit at the bottom of the sidebar. The explorer shows search, dates and a flagged toggle up front and keeps the rest of the filters behind "More filters" (it opens by itself when one of them is set). The model lab splits into a Summary tab (pipeline, leaderboard, confusion matrix) and a Diagnostics tab (feature impact, recall by pattern, ablations, tuning). F1 to F4 still switch pages. All styling is one plain CSS file built on a handful of variables.
+**Design.** A light theme in the RBC palette, made for the RBC Embark application: RBC blue (`#005DAA`) for the system's own state (links, selection, the live model, the primary chart series), a deep navy sidebar, and RBC yellow (`#FFD200`) only as a small highlight (the current-page marker and the brand rule), never as a data colour. Risk (alerts, flagged rows, alert bars) is a muted ochre rather than a loud red, and a darker amber marks values the explanation panel calls unusual. FinSight borrows the colours only, not RBC's name or logo. There are no glows, gradients, pulsing dots or count-up numbers: depth comes from white cards on a pale grey page and a hairline border, and numbers appear at their real value straight away. Headline figures sit in one strip divided by hairlines rather than four separate boxes. Charts follow the same rules: thin solid lines, a pale blue band for the normal range, the 20-day average in grey and nothing animated. Every page has one title, one line of context and the content; the model's headline numbers sit at the bottom of the sidebar. The explorer shows search, dates and a flagged toggle up front and keeps the rest of the filters behind "More filters" (it opens by itself when one of them is set). The model lab splits into tabs: Summary (pipeline, leaderboard, confusion matrix), Diagnostics (feature impact, recall by pattern, ablations, tuning), Threshold, Feedback, Monitoring and Live scoring. F1 to F5 switch pages. All styling is one plain CSS file built on a handful of variables.
 
 **Type.** FF Meta when the viewer has it installed. FF Meta is a commercial font, so it isn't bundled; the app ships Fira Sans instead, Meta's open-licensed sibling by the same designer (Erik Spiekermann, SIL Open Font License), so it looks close to Meta everywhere. Figures are lining throughout, tabular where numbers line up in columns (tables, bars, the tape) and proportional for big standalone numbers; JetBrains Mono only for scores and IDs. Both fonts are self-hosted through `@fontsource` (font files only, no JavaScript), so there's no call to a font CDN.
 
-**Model lab (F4).** One page for every AI piece in the project. On the Summary tab, the pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it are a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line) and the confusion matrix at the alert threshold. The Diagnostics tab shows which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
+**Model lab (F4).** One page for every AI piece in the project. The Threshold, Feedback, Monitoring and Live scoring tabs are described [above](#running-it-like-a-fraud-team); the rest is below. On the Summary tab, the pipeline map shows how data flows from the two datasets through the behavioural features into the four models, the Shapley explainer, the alert threshold and evaluation; hovering traces a component's path and clicking shows what it does, its test numbers and its main limitation. Below it are a test PR-AUC leaderboard for the synthetic data and IEEE-CIS (with the random-ranking line) and the confusion matrix at the alert threshold. The Diagnostics tab shows which features drive alerts (mean absolute Shapley contribution, and how often each is the top reason), recall for each fraud pattern by model, what each IEEE-CIS feature group adds, the validation tuning grid and the spread over five seeds.
 
 It is read-only and shows aggregates only. `/api/lab` is a single GET that sums stored Shapley values over the active run's alerts; it returns no transaction, customer or label. The IEEE-CIS numbers come from `backend/app/ml/data/ieee_cis_summary.json`, a few dozen aggregate figures copied from the two generated reports (the Kaggle data itself is never committed), and a test checks every one of them against those reports so they can't drift.
 
@@ -464,11 +606,17 @@ It is read-only and shows aggregates only. `/api/lab` is a single GET that sums 
 | Isolation Forest anomaly model, time-based evaluation, rule-based baseline | ✅ Done |
 | Scores in the API and explorer: risk column, "flagged only" filter, sort by score, detail panel | ✅ Done |
 | Per-transaction explanations (Shapley values), alert queue with top reasons, "why this score" waterfall | ✅ Done |
-| Light interface in the RBC palette (blue, navy, yellow highlight), a muted ochre for risk, no decorative motion, model status in the sidebar, F1 to F4 page keys | ✅ Done |
+| Light interface in the RBC palette (blue, navy, yellow highlight), a muted ochre for risk, no decorative motion, model status in the sidebar, F1 to F5 page keys | ✅ Done |
 | Transaction tape: an animated replay of the stored synthetic purchases (labelled as a replay, with pause and 1×/2×/4× speed) | ✅ Done |
 | Quant-style daily chart (Plotly): day-to-day spend with a 20-day moving average, ±2σ band, weekly candles and alerts per day | ✅ Done |
 | Model lab: an interactive map of every AI component (data, features, Isolation Forest, baselines, supervised IEEE-CIS model, Shapley explainer, threshold, evaluation) with leaderboard, confusion matrix, feature impact, recall by fraud pattern, ablations and tuning | ✅ Done |
-| Further interactive analytics and intelligence / reporting centre | ⏳ Milestone 5 |
+| Analyst verdicts on alerts (confirm, dismiss, undo) and a simulated analyst team with mistakes and random audits | ✅ Done |
+| Reports page: weekly verdict statistics, confirmed precision, missed-fraud estimate from audits, downloadable weekly briefing | ✅ Done |
+| Threshold policies (F1, analyst capacity, cost) with operating curves and an interactive Threshold tab | ✅ Done |
+| Feedback loop: supervised models trained on verdicts, with the selection-bias learning curve | ✅ Done |
+| Monitoring: PSI drift by month, rolling backtest, stress tests | ✅ Done |
+| Real-time scoring endpoint and Live scoring tab | ✅ Done |
+| Alembic migrations, one-command Docker stack, Playwright browser tests in CI | ✅ Done |
 
 ## Roadmap
 
@@ -476,4 +624,5 @@ It is read-only and shows aggregates only. `/api/lab` is a single GET that sums 
 2. ✅ Transaction explorer: search, filters, sorting, customer and merchant drill-down, CSV export
 3. ✅ Anomaly detection: causal behavioural features, Isolation Forest, time-based evaluation against labels, comparison with baselines, scores in the API and explorer, external validation on IEEE-CIS real fraud labels, and a supervised model on IEEE-CIS (PR-AUC 0.51) with the forest as an input
 4. ✅ Explanations: Shapley contributions for every alert, alert queue, "why this score" panel, trading-terminal restyle. The amount-spike fixes tried were all worse overall and are documented, not shipped
-5. Analytics and intelligence centre: Plotly charts, generated reports, model monitoring, and a feedback loop where marking an alert "not fraud" is used to improve the model
+5. ✅ Running it like a fraud team: analyst verdicts, reporting centre, capacity and cost thresholds, a feedback loop, monitoring, real-time scoring, Alembic, Docker and browser tests
+6. Next: deploy a public demo; schedule retraining and monitoring; sign-in so verdicts carry a real reviewer; a short write-up of the research as a paper

@@ -66,3 +66,13 @@ def test_too_few_verdicts_are_skipped(data):
     few = FeedbackData(**{**data.__dict__, "reviews": data.reviews.head(5)})
     r = evaluate_feedback(few)
     assert set(r["test"]) == {"isolation_forest"}
+
+
+def test_seed_robustness(data):
+    from app.ml.feedback import seed_robustness
+
+    r = seed_robustness(data, 2)
+    assert r["seeds"] == 2
+    forest = r["pr_auc"]["isolation_forest"]
+    assert forest["min"] == forest["max"]  # the forest never sees verdicts
+    assert all(m["min"] <= m["mean"] <= m["max"] for m in r["pr_auc"].values())

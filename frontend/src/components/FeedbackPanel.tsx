@@ -60,7 +60,15 @@ export function FeedbackPanel({ fb }: { fb: FeedbackSummary | undefined }) {
             {rows.map(([key, r]) => (
               <div key={key} role="listitem"
                 className={key === "isolation_forest" ? "compare-row compare-row--primary" : "compare-row"}>
-                <span>{NAMES[key] ?? key}</span>
+                <span>
+                  {NAMES[key] ?? key}
+                  {fb.seed_robustness?.pr_auc[key] && key !== "isolation_forest" && (
+                    <span className="cell-sub">
+                      {fb.seed_robustness.pr_auc[key].min.toFixed(2)} to {fb.seed_robustness.pr_auc[key].max.toFixed(2)} over{" "}
+                      {fb.seed_robustness.seeds} simulated teams
+                    </span>
+                  )}
+                </span>
                 <span className="compare-bar">
                   <span style={{ width: `${(r.pr_auc / best) * 100}%` }} />
                 </span>

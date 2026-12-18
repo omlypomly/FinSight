@@ -63,6 +63,34 @@ class FeedbackData:
     anomaly_type: pd.Series  # NaN for normal rows (evaluation only)
     reviews: pd.DataFrame    # index transaction_id: verdict, was_flagged, reviewed_at
     test_start: pd.Timestamp
+    timestamps: pd.Series | None = None  # purchase times, for re-simulating verdicts
+
+
+def seed_robustness(d: FeedbackData, seeds: int) -> dict:
+    """Rerun the comparison with ``seeds`` different simulated analyst teams.
+
+    One simulated team is one draw of mistakes and audits. The verdicts are
+    re-simulated in memory (the database is untouched) and the test PR-AUC of
+    every ranking is summarised over the draws.
+    """
+    from .review_sim import SimConfig, simulate_reviews
+
+    if d.timestamps is None:
+        raise ValueError("timestamps are needed to re-simulate verdicts")
+    scored = pd.DataFrame({
+        "transaction_id": d.features.index, "timestamp": d.timestamps.reindex(d.features.index).to_numpy(),
+        "score": d.features["forest_score"].to_numpy(), "is_flagged": d.flagged.to_numpy(), "run_id": None,
+    })
+    fraud = set(d.truth.index[d.truth == 1])
+    runs: dict[str, list[float]] = {}
+    for seed in range(seeds):
+        rv = simulate_reviews(scored, fraud, SimConfig(seed=seed)).set_index("transaction_id")
+        r = evaluate_feedback(FeedbackData(**{**d.__dict__, "reviews": rv[["verdict", "was_flagged", "reviewed_at"]]}),
+                              learning_curve=False)
+        for name, m in r["test"].items():
+            runs.setdefault(name, []).append(m["pr_auc"])
+    return {"seeds": seeds, "pr_auc": {name: {"mean": float(np.mean(v)), "min": float(np.min(v)),
+                                              "max": float(np.max(v))} for name, v in runs.items()}}
 
 
 def _rank(x: np.ndarray) -> np.ndarray:
@@ -93,7 +121,7 @@ def _at_budget(y: np.ndarray, score: np.ndarray, k: int, kinds: pd.Series) -> di
     }
 
 
-def evaluate_feedback(d: FeedbackData) -> dict:
+def evaluate_feedback(d: FeedbackData, learning_curve: bool = True) -> dict:
     cols = list(FEATURE_COLUMNS)
     test = (d.split == "test").to_numpy()
     X_test_all = d.features.loc[test, cols + ["forest_score"]]
@@ -132,7 +160,7 @@ def evaluate_feedback(d: FeedbackData) -> dict:
     # Learning curve: the same models, with the verdicts known on the 1st of each month.
     curve = []
     first = d.reviews["reviewed_at"].min()
-    if pd.notna(first):
+    if learning_curve and pd.notna(first):
         month = (pd.Timestamp(first).normalize() + pd.offsets.MonthBegin(1))
         while month <= d.test_start:
             row: dict = {"cutoff": month.date().isoformat()}
@@ -179,6 +207,7 @@ def load(engine) -> FeedbackData:
         anomaly_type=lab.reindex(feats.index),
         reviews=reviews,
         test_start=pd.Timestamp(run["test_start"]),
+        timestamps=tx.set_index("transaction_id")["timestamp"],
     )
 
 
@@ -229,6 +258,14 @@ def render(r: dict) -> str:
     for row in r["learning_curve"]:
         a, b = row["alerts_only"], row["alerts_and_audits"]
         lines.append(f"| {row['cutoff']} | {a['verdicts']:,} | {num(a['pr_auc'])} | {b['verdicts']:,} | {num(b['pr_auc'])} |")
+    rob = r.get("seed_robustness")
+    if rob:
+        lines += ["", f"## Across {rob['seeds']} simulated analyst teams", "",
+                  "The verdicts above come from one simulated team. Each team makes different mistakes and audits "
+                  "different purchases, so the comparison was rerun with fresh verdicts for each (test PR-AUC).", "",
+                  "| Ranking | Mean | Min | Max |", "| --- | ---: | ---: | ---: |"]
+        for name, m in rob["pr_auc"].items():
+            lines.append(f"| {NAMES.get(name, name)} | {m['mean']:.3f} | {m['min']:.3f} | {m['max']:.3f} |")
     return "\n".join(lines) + "\n"
 
 
@@ -236,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Train supervised models on analyst verdicts and compare them.")
     p.add_argument("--report", metavar="PATH", help="write a Markdown report")
     p.add_argument("--no-save", action="store_true", help="don't store the summary on the active run")
+    p.add_argument("--seeds", type=int, default=5,
+                   help="also rerun with this many simulated analyst teams, in memory (%(default)s; 0 to skip)")
     args = p.parse_args(argv)
     from sqlalchemy import update
 
@@ -244,7 +283,10 @@ def main(argv: list[str] | None = None) -> int:
 
     engine = get_engine()
     try:
-        results = evaluate_feedback(load(engine))
+        data = load(engine)
+        results = evaluate_feedback(data)
+        if args.seeds > 0:
+            results["seed_robustness"] = seed_robustness(data, args.seeds)
     except ValueError as exc:
         print(f"Cannot evaluate feedback: {exc}", file=sys.stderr)
         return 1
