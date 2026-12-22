@@ -11,9 +11,6 @@
 ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
 ![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white)
 
-<!-- TODO: replace both placeholders once they exist. Do not link anything until it is live. -->
-**Live demo:** _not deployed yet_ · **2-minute video walkthrough:** _coming soon_
-
 ![FinSight overview: portfolio KPIs and a quant-style daily spend chart with the model's alerts per day](docs/images/hero-overview.png)
 
 ## Results
