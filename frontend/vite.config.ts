@@ -13,6 +13,7 @@ export default defineConfig({
     },
   },
   test: {
+    css: true, // theme.test.ts checks the palettes in styles.css
     // Browser tests in e2e/ run with Playwright against the running stack, not Vitest.
     exclude: [...configDefaults.exclude, "e2e/**"],
   },

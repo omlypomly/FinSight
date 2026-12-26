@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ApiError, api, type MonitoringReport, type StressOutcome } from "../lib/api";
 import { formatCount } from "../lib/format";
 import { FEATURE_SHORT } from "../lib/lab";
-import { BLUE, OCHRE, PlotlyChart, baseLayout } from "./PlotlyChart";
+import { PlotlyChart, baseLayout } from "./PlotlyChart";
+import { useChartColors } from "../lib/theme";
 
 const pct = (v: number, d = 1) => `${(v * 100).toFixed(d)}%`;
 const f3 = (v: number | null) => (v == null ? "n/a" : v.toFixed(3));
@@ -40,6 +41,7 @@ function Pill({ s }: { s: string }) {
 }
 
 function MonitoringBody({ r }: { r: MonitoringReport }) {
+  const c = useChartColors();
   const fig = useMemo(() => {
     const x = r.drift.map((m) => m.month);
     const band = (y0: number, y1: number, color: string) => ({
@@ -48,25 +50,26 @@ function MonitoringBody({ r }: { r: MonitoringReport }) {
     return {
       data: [
         { type: "scatter", mode: "lines+markers", name: "Score PSI", x, y: r.drift.map((m) => m.score_psi),
-          line: { color: BLUE, width: 2 } },
+          line: { color: c.accent, width: 2 } },
         { type: "scatter", mode: "lines+markers", name: "Most-shifted feature PSI", x,
-          y: r.drift.map((m) => m.top_features[0]?.psi ?? null), line: { color: OCHRE, width: 2 },
+          y: r.drift.map((m) => m.top_features[0]?.psi ?? null), line: { color: c.risk, width: 2 },
           text: r.drift.map((m) => FEATURE_SHORT[m.top_features[0]?.name ?? ""] ?? ""),
           hovertemplate: "%{y:.3f} (%{text})<extra></extra>" },
       ] as Record<string, unknown>[],
-      layout: baseLayout({
+      layout: baseLayout(c, {
         height: 260,
         yaxis: { range: [0, Math.max(0.35, ...r.drift.map((m) => Math.max(m.score_psi, m.top_features[0]?.psi ?? 0))) * 1.05],
-          gridcolor: "#e6ebf1", zeroline: false, title: { text: "PSI vs training", font: { size: 11 } } },
-        shapes: [band(r.thresholds.watch, r.thresholds.action, "rgba(163,95,31,0.06)"),
-          band(r.thresholds.action, 100, "rgba(163,95,31,0.12)")],
+          gridcolor: c.grid, zeroline: false, title: { text: "PSI vs training", font: { size: 11 } } },
+        // The two bands overlap above the action line, which makes that zone darker.
+        shapes: [band(r.thresholds.watch, 100, c.riskBand),
+          band(r.thresholds.action, 100, c.riskBand)],
       }),
     };
-  }, [r]);
+  }, [r, c]);
 
   return (
     <div className="lab">
-      <section className="card" aria-labelledby="mon-title">
+      <section className="card card--lead" aria-labelledby="mon-title">
         <div className="card-head">
           <h2 id="mon-title">Drift by month</h2>
           <span className="muted small">

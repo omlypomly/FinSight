@@ -11,7 +11,7 @@
 ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
 ![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white)
 
-![FinSight overview: portfolio KPIs and a quant-style daily spend chart with the model's alerts per day](docs/images/hero-overview.png)
+![FinSight overview: a quant-style daily spend chart with the model's alerts per day, beside the queue of alerts that need review](docs/images/hero-overview.png)
 
 ## Results
 
@@ -91,7 +91,7 @@ Search, filters, sorting and CSV export over 119k transactions, with a risk colu
 - **Labels kept away from the model.** Ground-truth labels live in their own table that the API never exposes, and a test checks that the unsupervised model gives identical scores with the labels removed.
 - **Baselines and failures reported.** Every model is compared with random ranking and a rule baseline, and the weak spots (amount spikes, travel false alarms, features that add nothing on real data) are documented, not hidden.
 - **No training/serving skew.** Live scoring runs the exact feature code used in training, and a test checks live scores equal the stored batch scores.
-- **Tested.** 180 backend tests, 60 frontend unit tests and 7 Playwright browser tests. CI loads a dataset into a real PostgreSQL service, trains the model, checks the Alembic migrations match the models, then starts the whole Docker stack and clicks through it.
+- **Tested.** 180 backend tests, 65 frontend unit tests and 9 Playwright browser tests. CI loads a dataset into a real PostgreSQL service, trains the model, checks the Alembic migrations match the models, then starts the whole Docker stack and clicks through it.
 
 ## The research story: 0.90 → 0.06 → 0.51
 
@@ -437,7 +437,8 @@ frontend/
     pages/               Overview, Transactions, Alerts, Model lab and Reports pages
     components/          filter bar, tables, drawer, anomaly panel, model card, threshold tool,
                          feedback, monitoring and live-scoring panels, Plotly wrapper
-    lib/                 typed API client, filter/URL state, hash router, formatting, threshold and report helpers
+    lib/                 typed API client, filter/URL state, hash router, formatting, theme,
+                         threshold and report helpers
   e2e/                   Playwright browser tests against the running stack
   Dockerfile, nginx.conf React build served by nginx, /api forwarded to the API
 docker-compose.yml       the whole stack: db, seed, api, web
@@ -501,9 +502,9 @@ python -m app.synthetic.cli --customers 1000 --start 2025-07-01 --end 2026-06-30
 
 ```bash
 cd backend && pytest          # 180 tests: generator, IO, API, ML pipeline, migrations, reviews, thresholds, feedback, monitoring, scoring
-cd frontend && npm test       # 60 tests: filter/URL state, routing, formatting, API client, threshold and report helpers
+cd frontend && npm test       # 65 tests: filter/URL state, routing, formatting, API client, themes, threshold and report helpers
 cd frontend && npm run build  # type check + production build
-docker compose up --build --wait && cd frontend && npx playwright install chromium && npm run e2e   # 7 browser tests
+docker compose up --build --wait && cd frontend && npx playwright install chromium && npm run e2e   # 9 browser tests
 ```
 
 The backend tests use in-memory SQLite so they run without a database server. CI also loads a dataset into a real PostgreSQL service, trains the model, runs `alembic check`, and runs the browser tests against the Docker stack.
@@ -572,7 +573,7 @@ The **Transactions** page (`#/transactions`) is built for working through a larg
 - **Offset pagination.** Simple, and lets users jump to the last page. Its cost grows with the offset because the database still walks the skipped rows. At this size the last page loads in about 50 ms. With millions of rows, keyset ("seek") pagination would be the fix.
 - **Stale responses can't win.** Each new request aborts the previous one (`AbortController`), so a slow response for an old filter never replaces a newer result. The old rows stay visible, dimmed, while the next page loads.
 - **No labels in the API.** Responses use an explicit Pydantic schema (`TransactionOut`). Tests check that no list, detail or export response contains anything beyond those fields, including for transactions that are labelled anomalous.
-- **No new dependencies.** Routing is a 40-line hash router and the table is plain React. Two pages don't justify a router library or a data-grid package.
+- **No router or data-grid dependency.** Routing is a 40-line hash router and the table is plain React. Two pages don't justify a router library or a data-grid package.
 
 ## Interface details
 
@@ -580,7 +581,13 @@ The **Transactions** page (`#/transactions`) is built for working through a larg
 
 **The spend chart.** `/api/daily` returns one row per day (spend, purchases, alerts, mean score) and the Overview draws it the way a trading terminal draws a price: day-to-day spend as a line with a 20-day moving average and a shaded normal range (a ±2σ band on log spend), with the model's alerts per day underneath. A toggle switches to weekly candles. Housing is left out through `?exclude=housing`, because rent lands on the 1st and is about 20 times a normal day, which flattened everything else; the chart says so. The band is computed on log spend, since spend moves in percentages. Plotly is loaded in its own chunk, only when the chart first renders. The indicators live in `frontend/src/lib/quant.ts` and are unit-tested.
 
-**Design.** A light theme in the RBC palette, made for the RBC Embark application: RBC blue (`#005DAA`) for the system's own state (links, selection, the live model, the primary chart series), a deep navy sidebar, and RBC yellow (`#FFD200`) only as a small highlight (the current-page marker and the brand rule), never as a data colour. Risk (alerts, flagged rows, alert bars) is a muted ochre rather than a loud red, and a darker amber marks values the explanation panel calls unusual. FinSight borrows the colours only, not RBC's name or logo. There are no glows, gradients, pulsing dots or count-up numbers: depth comes from white cards on a pale grey page and a hairline border, and numbers appear at their real value straight away. Headline figures sit in one strip divided by hairlines rather than four separate boxes. Charts follow the same rules: thin solid lines, a pale blue band for the normal range, the 20-day average in grey and nothing animated. Every page has one title, one line of context and the content; the model's headline numbers sit at the bottom of the sidebar. The explorer shows search, dates and a flagged toggle up front and keeps the rest of the filters behind "More filters" (it opens by itself when one of them is set). The model lab splits into tabs: Summary (pipeline, leaderboard, confusion matrix), Diagnostics (feature impact, recall by pattern, ablations, tuning), Threshold, Feedback, Monitoring and Live scoring. F1 to F5 switch pages. All styling is one plain CSS file built on a handful of variables.
+**Design.** Two themes with the same roles. Light uses the RBC palette, made for the RBC Embark application: RBC blue (`#005DAA`) for the system's own state (links, selection, the live model, the primary chart series), a deep navy sidebar, and RBC yellow (`#FFD200`) only as a small highlight, never as a data colour. FinSight borrows the colours only, not RBC's name or logo. Risk (alerts, flagged rows, alert bars) is a muted ochre rather than a loud red, and amber marks values the explanation panel calls unusual. There are no gradients on surfaces, glows, pulsing dots or count-up numbers.
+
+**Layout.** Each page has one lead panel, and the rest is arranged around it. On the Overview that is the spend chart, with the alerts that still need a verdict beside it (click one for the model's reasons). Supporting sections such as the transaction tape and spending by category sit directly on the page under a rule, and dataset totals are one line beside the title. Shape follows role: 10px corners on lead panels, 6px on cards, 4px on controls, 2px on data marks, pills only for status and filters; only things that float (the drawer, dropdowns) have a shadow. The explorer keeps less common filters behind "More filters", and the model lab splits into tabs. F1 to F5 switch pages. Icons are [Lucide](https://lucide.dev), imported one by one so only the ones used are shipped. Hover, focus and pressed states mark what can be clicked, and all motion is off when the operating system asks for reduced motion.
+
+**Dark mode.** The button at the bottom of the sidebar (top right on a phone) switches themes; light is the default and the choice is remembered. Dark is its own palette on near-black navy with charcoal cards, not an inversion: data colours are lighter, solid buttons use a deeper blue so white text stays readable, and raised surfaces get lighter. The theme is one attribute on `<html>` that swaps the CSS variables. Plotly can't read CSS variables, so `useChartColors` in `frontend/src/lib/theme.ts` reads them for it, and the charts have no second palette to keep in step. A small inline script sets the theme before the first paint, so a reload doesn't flash white. Emerald was tried as the dark accent and dropped: next to the ochre risk colour it is hard to tell apart with red-green colour blindness, while blue and ochre stay distinct. Unit tests check that dark defines every colour light does and that text in both themes meets WCAG AA contrast (4.5:1).
+
+![Overview in dark mode](docs/images/overview-dark.png)
 
 **Type.** FF Meta when the viewer has it installed. FF Meta is a commercial font, so it isn't bundled; the app ships Fira Sans instead, Meta's open-licensed sibling by the same designer (Erik Spiekermann, SIL Open Font License), so it looks close to Meta everywhere. Figures are lining throughout, tabular where numbers line up in columns (tables, bars, the tape) and proportional for big standalone numbers; JetBrains Mono only for scores and IDs. Both fonts are self-hosted through `@fontsource` (font files only, no JavaScript), so there's no call to a font CDN.
 

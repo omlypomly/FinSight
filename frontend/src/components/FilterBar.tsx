@@ -1,3 +1,4 @@
+import { Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { TransactionFacets } from "../lib/api";
 import type { ExplorerFilters } from "../lib/filters";
@@ -58,10 +59,7 @@ export function FilterBar({ filters, facets, onChange }: Props) {
       <div className="filters-row">
         <label className="field field--search">
           <span className="sr-only">Search</span>
-          <svg className="field-icon" viewBox="0 0 20 20" aria-hidden>
-            <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M13 13l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+          <Search className="icon field-icon" aria-hidden />
           <DebouncedInput
             inputRef={searchRef}
             type="search"
@@ -124,6 +122,7 @@ export function FilterBar({ filters, facets, onChange }: Props) {
           aria-controls="more-filters"
           onClick={() => setOpen((o) => !o)}
         >
+          <SlidersHorizontal className="icon" aria-hidden />
           More filters{advanced > 0 && <span className="count">{advanced}</span>}
         </button>
       </div>
