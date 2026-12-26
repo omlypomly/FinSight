@@ -1,3 +1,4 @@
+import { Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Transaction } from "../lib/api";
 import { formatCount, formatMoney, splitTimestamp } from "../lib/format";
@@ -71,7 +72,7 @@ export function LiveTape() {
 
   const now = state.tape[0];
   return (
-    <section className="card tape-card" aria-labelledby="tape-title">
+    <section className="section-flat tape-card" aria-labelledby="tape-title">
       <div className="card-head">
         <h2 id="tape-title">
           <span className={paused ? "rec rec--paused" : "rec"} aria-hidden /> Transaction tape
@@ -92,6 +93,7 @@ export function LiveTape() {
             ))}
           </div>
           <button type="button" className="btn" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
+            {paused ? <Play className="icon" aria-hidden /> : <Pause className="icon" aria-hidden />}
             {paused ? "Play" : "Pause"}
           </button>
         </div>

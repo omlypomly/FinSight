@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { ChartColors } from "../lib/theme";
 
 interface Props {
   data: Record<string, unknown>[];
@@ -37,23 +38,18 @@ export function PlotlyChart({ data, layout, className, label }: Props) {
 }
 
 /** Shared chart styling, matching the quant chart. */
-export const CHART_FONT = { family: "Fira Sans, system-ui, sans-serif", size: 12, color: "#33465b" };
-export const BLUE = "#005daa";
-export const OCHRE = "#a35f1f";
-export const GREY = "#9aa7b6";
-export const GREEN = "#1d7a4a";
-
-export function baseLayout(extra: Record<string, unknown> = {}): Record<string, unknown> {
+export function baseLayout(c: ChartColors, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    font: CHART_FONT,
+    font: { family: "FF Meta, Meta Pro, Fira Sans, system-ui, sans-serif", size: 12, color: c.text2 },
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     margin: { l: 48, r: 16, t: 8, b: 36 },
     hovermode: "x unified",
+    hoverlabel: { bgcolor: c.surface, bordercolor: c.border, font: { color: c.text } },
     showlegend: true,
     legend: { orientation: "h", y: 1.12, x: 0, font: { size: 11 } },
-    xaxis: { gridcolor: "#e6ebf1", zeroline: false, linecolor: "#dde3ea" },
-    yaxis: { gridcolor: "#e6ebf1", zeroline: false },
+    xaxis: { gridcolor: c.grid, zeroline: false, linecolor: c.grid },
+    yaxis: { gridcolor: c.grid, zeroline: false },
     ...extra,
   };
 }

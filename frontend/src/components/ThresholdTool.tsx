@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import type { ModelInfo, OperatingCurve } from "../lib/api";
 import { formatCount, formatCurrency } from "../lib/format";
 import { nearestIndex, pickCapacity, pickCost, pointAt, type Point } from "../lib/threshold";
-import { BLUE, GREY, OCHRE, PlotlyChart, baseLayout } from "./PlotlyChart";
+import { PlotlyChart, baseLayout } from "./PlotlyChart";
+import { useChartColors } from "../lib/theme";
 
 type Mode = "capacity" | "cost";
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -64,6 +65,7 @@ function ThresholdBody(p: BodyProps) {
     { label: "Your choice", v: pointAt(val, chosen, reviewCost), t: pointAt(test, chosen, reviewCost) },
   ];
 
+  const colors = useChartColors();
   const figure = useMemo(() => {
     const pts = val.alerts.map((_, i) => pointAt(val, i, reviewCost)).filter((q) => q.alerts > 0);
     const x = pts.map((q) => q.alertsPerDay);
@@ -71,24 +73,24 @@ function ThresholdBody(p: BodyProps) {
     const l = pointAt(val, liveIdx, reviewCost);
     return {
       data: [
-        { type: "scatter", mode: "lines", name: "Precision", x, y: pts.map((q) => q.precision), line: { color: BLUE, width: 2 },
+        { type: "scatter", mode: "lines", name: "Precision", x, y: pts.map((q) => q.precision), line: { color: colors.accent, width: 2 },
           hovertemplate: "%{y:.1%} precision<extra></extra>" },
-        { type: "scatter", mode: "lines", name: "Recall", x, y: pts.map((q) => q.recall), line: { color: OCHRE, width: 2 },
+        { type: "scatter", mode: "lines", name: "Recall", x, y: pts.map((q) => q.recall), line: { color: colors.risk, width: 2 },
           hovertemplate: "%{y:.1%} recall<extra></extra>" },
         { type: "scatter", mode: "markers", name: "Live model", x: [l.alertsPerDay, l.alertsPerDay], y: [l.precision, l.recall],
-          marker: { color: GREY, size: 9, symbol: "diamond" }, hoverinfo: "skip" },
+          marker: { color: colors.neutral, size: 9, symbol: "diamond" }, hoverinfo: "skip" },
         { type: "scatter", mode: "markers", name: "Your choice", x: [c.alertsPerDay, c.alertsPerDay], y: [c.precision, c.recall],
-          marker: { color: "#0b1f35", size: 9 }, hoverinfo: "skip" },
+          marker: { color: colors.text, size: 9 }, hoverinfo: "skip" },
       ] as Record<string, unknown>[],
-      layout: baseLayout({
+      layout: baseLayout(colors, {
         height: 300,
-        xaxis: { type: "log", title: { text: "Alerts per day (validation month)", font: { size: 11 } }, gridcolor: "#e6ebf1" },
-        yaxis: { range: [0, 1.02], tickformat: ".0%", gridcolor: "#e6ebf1", zeroline: false },
+        xaxis: { type: "log", title: { text: "Alerts per day (validation month)", font: { size: 11 } }, gridcolor: colors.grid },
+        yaxis: { range: [0, 1.02], tickformat: ".0%", gridcolor: colors.grid, zeroline: false },
         shapes: [{ type: "line", x0: c.alertsPerDay, x1: c.alertsPerDay, y0: 0, y1: 1, yref: "paper",
-          line: { color: "#0b1f35", width: 1, dash: "dot" } }],
+          line: { color: colors.text, width: 1, dash: "dot" } }],
       }),
     };
-  }, [val, chosen, liveIdx, reviewCost]);
+  }, [val, chosen, liveIdx, reviewCost, colors]);
 
   const cmd = mode === "capacity"
     ? `python -m app.ml.cli --threshold-policy capacity --alerts-per-day ${perDay}`
@@ -96,7 +98,7 @@ function ThresholdBody(p: BodyProps) {
 
   return (
     <div className="lab">
-      <section className="card" aria-labelledby="thr-title">
+      <section className="card card--lead" aria-labelledby="thr-title">
         <div className="card-head">
           <h2 id="thr-title">Choose the alert threshold</h2>
           <div className="segmented" role="tablist" aria-label="Policy">

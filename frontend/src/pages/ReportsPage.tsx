@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { BLUE, GREY, OCHRE, PlotlyChart, baseLayout } from "../components/PlotlyChart";
+import { Download } from "lucide-react";
+import { PlotlyChart, baseLayout } from "../components/PlotlyChart";
 import { api, type Report, type ReportBreakdown } from "../lib/api";
 import { formatCount, formatCurrency, titleCase } from "../lib/format";
 import { FEATURE_SHORT } from "../lib/lab";
 import { briefingWeeks, pctOrDash, precisionWidth, weeklyFigure } from "../lib/reports";
+import { useChartColors } from "../lib/theme";
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; report: Report };
 
@@ -68,7 +70,7 @@ function BriefingPicker({ report }: { report: Report }) {
         ))}
       </select>
       <a className="btn btn--primary" href={api.briefingUrl(week)} download>
-        Download .md
+        <Download className="icon" aria-hidden /> Download .md
       </a>
     </div>
   );
@@ -76,24 +78,25 @@ function BriefingPicker({ report }: { report: Report }) {
 
 function ReportBody({ report }: { report: Report }) {
   const t = report.totals;
+  const c = useChartColors();
   const figure = useMemo(
     () => ({
-      data: weeklyFigure(report.weeks, { fraud: BLUE, legit: OCHRE, open: GREY, line: "#0b1f35" }),
-      layout: baseLayout({
+      data: weeklyFigure(report.weeks, { fraud: c.accent, legit: c.risk, open: c.neutral, line: c.text }),
+      layout: baseLayout(c, {
         barmode: "stack",
         height: 280,
-        yaxis: { gridcolor: "#e6ebf1", zeroline: false, title: { text: "Alerts", font: { size: 11 } } },
+        yaxis: { gridcolor: c.grid, zeroline: false, title: { text: "Alerts", font: { size: 11 } } },
         yaxis2: { overlaying: "y", side: "right", range: [0, 1.02], tickformat: ".0%", dtick: 0.25, showgrid: false },
         legend: { orientation: "h", y: 1.12, x: 0, font: { size: 11 }, traceorder: "normal" },
         margin: { l: 48, r: 48, t: 8, b: 36 },
       }),
     }),
-    [report.weeks],
+    [report.weeks, c],
   );
   const m = report.missed_fraud;
   return (
     <div className="reports">
-      <section className="stats" aria-label="Queue totals">
+      <section className="stats stats--flat" aria-label="Queue totals">
         <div className="stat">
           <div className="stat-label">Alerts reviewed</div>
           <div className="stat-value">
@@ -124,7 +127,7 @@ function ReportBody({ report }: { report: Report }) {
         </div>
       </section>
 
-      <section className="card" aria-labelledby="weekly-title">
+      <section className="card card--lead" aria-labelledby="weekly-title">
         <div className="card-head">
           <h2 id="weekly-title">Alerts and verdicts by week</h2>
           <span className="muted small">Bars: alerts raised that week. Line: share of reviewed alerts that were fraud.</span>
@@ -132,7 +135,7 @@ function ReportBody({ report }: { report: Report }) {
         <PlotlyChart data={figure.data} layout={figure.layout} label="Weekly alerts and confirmed precision" />
       </section>
 
-      <section className="card" aria-labelledby="missed-title">
+      <section className="section-flat" aria-labelledby="missed-title">
         <div className="card-head">
           <h2 id="missed-title">How much fraud gets through?</h2>
           <span className="muted small">Estimated from random audits of purchases the model did not flag</span>

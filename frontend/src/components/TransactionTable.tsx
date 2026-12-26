@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { scoreBarWidth } from "../lib/anomaly";
 import type { Transaction } from "../lib/api";
 import type { SortField, SortOrder } from "../lib/filters";
@@ -51,6 +52,7 @@ export function TransactionTable({ rows, sort, order, loading, selectedId, onSor
           <tr>
             {COLUMNS.map((col) => {
               const active = col.sort === sort;
+              const SortIcon = active ? (order === "asc" ? ArrowUp : ArrowDown) : ChevronsUpDown;
               return (
                 <th
                   key={col.label}
@@ -65,9 +67,7 @@ export function TransactionTable({ rows, sort, order, loading, selectedId, onSor
                       onClick={() => onSort(col.sort!)}
                     >
                       {col.label}
-                      <span className="sort-arrow" aria-hidden>
-                        {active ? (order === "asc" ? "↑" : "↓") : "↕"}
-                      </span>
+                      <SortIcon className="icon sort-arrow" aria-hidden />
                     </button>
                   ) : (
                     col.label
