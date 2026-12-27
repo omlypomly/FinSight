@@ -92,7 +92,7 @@ export function LabPage() {
             state.model ? <ThresholdTool model={state.model} /> : <div className="card muted">No model trained yet.</div>
           ) : tab === "summary" ? (
             <>
-              <section className="card lab-map-card" aria-labelledby="map-title">
+              <section className="card card--lead lab-map-card" aria-labelledby="map-title">
                 <div className="card-head">
                   <h2 id="map-title">Pipeline</h2>
                   <span className="muted small">Click a step for its numbers</span>

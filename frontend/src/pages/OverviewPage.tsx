@@ -3,7 +3,7 @@ import { CategoryBreakdown } from "../components/CategoryBreakdown";
 import { LiveTape } from "../components/LiveTape";
 import { ModelCard } from "../components/ModelCard";
 import { QuantChart } from "../components/QuantChart";
-import { StatCard } from "../components/StatCard";
+import { ReviewQueue } from "../components/ReviewQueue";
 import { api, type DatasetSummary, type Health } from "../lib/api";
 import { formatCount, formatCurrency, formatDateRange } from "../lib/format";
 
@@ -36,6 +36,14 @@ export function OverviewPage() {
               : "Portfolio activity and model health"}
           </p>
         </div>
+        {state.kind === "ready" && state.summary.transaction_count > 0 && (
+          <dl className="facts">
+            <Fact label="Transactions" value={formatCount(state.summary.transaction_count)} />
+            <Fact label="Customers" value={formatCount(state.summary.customer_count)} />
+            <Fact label="Spend" value={formatCurrency(state.summary.total_debits, true)} />
+            <Fact label="Income" value={formatCurrency(state.summary.total_credits, true)} title="Payroll and pension deposits" />
+          </dl>
+        )}
         {state.kind === "ready" && state.health.database !== "ok" && (
           <span className={`status status--${state.health.database}`}>Database {state.health.database}</span>
         )}
@@ -57,33 +65,26 @@ export function OverviewPage() {
 
       {state.kind === "ready" && state.summary.transaction_count > 0 && (
         <>
-          <section className="stats">
-            <StatCard
-              label="Transactions"
-              value={formatCount(state.summary.transaction_count)}
-            />
-            <StatCard
-              label="Customers"
-              value={formatCount(state.summary.customer_count)}
-            />
-            <StatCard
-              label="Total spend"
-              value={formatCurrency(state.summary.total_debits, true)}
-            />
-            <StatCard
-              label="Total income"
-              value={formatCurrency(state.summary.total_credits, true)}
-              hint="Payroll and pension deposits"
-            />
-          </section>
-          <QuantChart />
+          <div className="overview-lead">
+            <QuantChart />
+            <ReviewQueue />
+          </div>
           <LiveTape />
-          <div className="grid-2">
+          <div className="overview-foot">
             <ModelCard />
             <CategoryBreakdown rows={state.summary.by_category} />
           </div>
         </>
       )}
     </>
+  );
+}
+
+function Fact({ label, value, title }: { label: string; value: string; title?: string }) {
+  return (
+    <div title={title}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
   );
 }

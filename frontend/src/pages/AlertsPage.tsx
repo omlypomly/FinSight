@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { type MouseEvent, useCallback, useEffect, useState } from "react";
 import { TransactionDrawer } from "../components/TransactionDrawer";
 import { reasonText, signed } from "../lib/anomaly";
@@ -157,13 +158,13 @@ export function AlertsPage({ params, onParamsChange, onOpenExplorer }: Props) {
             </span>
             <div className="pager-buttons">
               <button type="button" onClick={() => goto(page - 1)} disabled={page <= 1} aria-label="Previous page">
-                ‹
+                <ChevronLeft className="icon" aria-hidden />
               </button>
               <span className="pager-page">
                 Page {formatCount(page)} of {formatCount(pages)}
               </span>
               <button type="button" onClick={() => goto(page + 1)} disabled={page >= pages} aria-label="Next page">
-                ›
+                <ChevronRight className="icon" aria-hidden />
               </button>
             </div>
           </nav>

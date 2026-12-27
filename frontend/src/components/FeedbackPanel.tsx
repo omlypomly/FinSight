@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import type { FeedbackSummary } from "../lib/api";
 import { formatCount } from "../lib/format";
 import { PATTERN_LABELS } from "../lib/lab";
-import { BLUE, GREY, OCHRE, PlotlyChart, baseLayout } from "./PlotlyChart";
+import { PlotlyChart, baseLayout } from "./PlotlyChart";
+import { useChartColors } from "../lib/theme";
 
 const NAMES: Record<string, string> = {
   isolation_forest: "Isolation Forest (no labels)",
@@ -15,26 +16,27 @@ const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 /** What a supervised model learns from analyst verdicts, against the label-free forest. */
 export function FeedbackPanel({ fb }: { fb: FeedbackSummary | undefined }) {
+  const c = useChartColors();
   const curve = useMemo(() => {
     if (!fb) return null;
     const x = fb.learning_curve.map((r) => r.cutoff);
     return {
       data: [
         { type: "scatter", mode: "lines+markers", name: "Alert verdicts only", x,
-          y: fb.learning_curve.map((r) => r.alerts_only.pr_auc), line: { color: OCHRE, width: 2 } },
+          y: fb.learning_curve.map((r) => r.alerts_only.pr_auc), line: { color: c.risk, width: 2 } },
         { type: "scatter", mode: "lines+markers", name: "Alerts + random audits", x,
-          y: fb.learning_curve.map((r) => r.alerts_and_audits.pr_auc), line: { color: BLUE, width: 2 } },
+          y: fb.learning_curve.map((r) => r.alerts_and_audits.pr_auc), line: { color: c.accent, width: 2 } },
         { type: "scatter", mode: "lines", name: "Isolation Forest", x, y: x.map(() => fb.forest_test_pr_auc),
-          line: { color: GREY, width: 1.5, dash: "dot" } },
+          line: { color: c.neutral, width: 1.5, dash: "dot" } },
       ] as Record<string, unknown>[],
-      layout: baseLayout({
+      layout: baseLayout(c, {
         height: 260,
-        yaxis: { range: [0, 1], tickformat: ".1f", gridcolor: "#e6ebf1", zeroline: false,
+        yaxis: { range: [0, 1], tickformat: ".1f", gridcolor: c.grid, zeroline: false,
           title: { text: "Test PR-AUC", font: { size: 11 } } },
-        xaxis: { title: { text: "Verdicts known up to", font: { size: 11 } }, gridcolor: "#e6ebf1" },
+        xaxis: { title: { text: "Verdicts known up to", font: { size: 11 } }, gridcolor: c.grid },
       }),
     };
-  }, [fb]);
+  }, [fb, c]);
 
   if (!fb) {
     return (

@@ -1,3 +1,4 @@
+import { Download, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FilterBar } from "../components/FilterBar";
 import { Pagination } from "../components/Pagination";
@@ -116,7 +117,7 @@ export function TransactionsPage({ params, onParamsChange }: Props) {
           aria-disabled={!apiQuery || total === 0}
           download
         >
-          Export CSV
+          <Download className="icon" aria-hidden /> Export CSV
         </a>
       </header>
 
@@ -127,7 +128,7 @@ export function TransactionsPage({ params, onParamsChange }: Props) {
           {chips.map((c) => (
             <button key={c.label} type="button" className="active-chip" onClick={() => update(c.clear)}>
               {c.label}
-              <span aria-hidden>×</span>
+              <X className="icon" aria-hidden />
               <span className="sr-only">Remove filter</span>
             </button>
           ))}

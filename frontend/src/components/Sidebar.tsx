@@ -1,13 +1,15 @@
+import { ArrowLeftRight, FileChartColumn, FlaskConical, LayoutDashboard, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type ModelInfo } from "../lib/api";
 import { formatCount } from "../lib/format";
+import { ThemeButton } from "./ThemeButton";
 
 const NAV = [
-  { id: "overview", label: "Overview", href: "#/", key: "F1" },
-  { id: "transactions", label: "Transactions", href: "#/transactions", key: "F2" },
-  { id: "alerts", label: "Alerts", href: "#/alerts", key: "F3" },
-  { id: "lab", label: "Model lab", href: "#/lab", key: "F4" },
-  { id: "reports", label: "Reports", href: "#/reports", key: "F5" },
+  { id: "overview", label: "Overview", href: "#/", key: "F1", Icon: LayoutDashboard },
+  { id: "transactions", label: "Transactions", href: "#/transactions", key: "F2", Icon: ArrowLeftRight },
+  { id: "alerts", label: "Alerts", href: "#/alerts", key: "F3", Icon: ShieldAlert },
+  { id: "lab", label: "Model lab", href: "#/lab", key: "F4", Icon: FlaskConical },
+  { id: "reports", label: "Reports", href: "#/reports", key: "F5", Icon: FileChartColumn },
 ];
 
 export function Sidebar({ active }: { active: string }) {
@@ -27,6 +29,7 @@ export function Sidebar({ active }: { active: string }) {
                 aria-current={item.id === active ? "page" : undefined}
                 title={`${item.label} (${item.key})`}
               >
+                <item.Icon className="icon" aria-hidden />
                 {item.label}
               </a>
             </li>
@@ -34,6 +37,7 @@ export function Sidebar({ active }: { active: string }) {
         </ul>
       </nav>
       <ModelStatus />
+      <ThemeButton />
     </aside>
   );
 }

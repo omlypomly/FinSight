@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { Transaction } from "../lib/api";
 import { formatMoney, splitTimestamp, titleCase } from "../lib/format";
@@ -43,7 +44,7 @@ export function TransactionDrawer({ txn, onClose, onShowAccount, onShowMerchant 
             <h2 id="drawer-title">{txn.merchant_name}</h2>
           </div>
           <button ref={closeRef} type="button" className="icon-btn" onClick={onClose} aria-label="Close details">
-            ×
+            <X className="icon" aria-hidden />
           </button>
         </header>
 

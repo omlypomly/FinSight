@@ -78,4 +78,36 @@ test.describe("FinSight end to end", () => {
     await expect(page.locator(".score-big")).toHaveText(/^0\.\d{3}$/);
     await expect(page.getByText("Why this score")).toBeVisible();
   });
+
+  test("dark mode recolours the page and charts, and survives a reload", async ({ page }) => {
+    await page.goto("/");
+    const html = page.locator("html");
+    const spendLine = page.locator(".quant-plot .scatterlayer path.js-line").nth(2);
+    const stroke = () => spendLine.evaluate((el) => getComputedStyle(el).stroke);
+    await expect(spendLine).toBeVisible();
+    const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(await stroke()).toBe("rgb(0, 93, 170)");
+
+    await page.getByRole("button", { name: "Dark mode" }).click();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await expect.poll(stroke).toBe("rgb(74, 155, 224)");
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(lightBg);
+
+    await page.reload();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Light mode" }).click();
+    await expect(html).toHaveAttribute("data-theme", "light");
+  });
+
+  test("the overview queue opens an alert, and a category opens the explorer", async ({ page }) => {
+    await page.goto("/");
+    const row = page.locator(".queue-row").first();
+    const merchant = await row.locator(".queue-merchant").innerText();
+    await row.click();
+    await expect(page.getByRole("dialog", { name: merchant })).toBeVisible();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await page.getByRole("link", { name: /^Groceries/ }).click();
+    await expect(page).toHaveURL(/category=groceries/);
+    await expect(page.locator(".txn-table tbody .cat").first()).toHaveText("Groceries");
+  });
 });
